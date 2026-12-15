@@ -1,17 +1,19 @@
-"""Call a RAG system over HTTP (PRD §6.4, D27, D69).
+"""Call a RAG system over HTTP (PRD §6.4, D27, D69-D71).
 
-Nothing from httpx's exceptions, the request or an error response is ever repeated in a
-message: each of them can contain header values. For the same reason errors are raised
-outside `except` blocks, so the original exception isn't attached to them.
+Nothing from httpx's exceptions or the request is ever repeated in a message, since both can
+contain header values. For the same reason errors are raised outside `except` blocks, so the
+original exception isn't attached to them. Error bodies are shown only after redaction.
 """
 
 import asyncio
+import html
 import json
 import re
 from collections.abc import Mapping
 from http import HTTPStatus
 from types import TracebackType
 from typing import Any, Self
+from urllib.parse import quote
 
 import httpx
 
@@ -22,6 +24,9 @@ from ragdiff.config import ConfigError, HttpTarget, expand_headers, secret_value
 _PLACEHOLDER = re.compile(r"\{(question|lang)\}")
 _HEADER_VALUE = re.compile(r"[\t\x20-\x7e]*")
 _REDACTED = "***"
+_MAX_BODY_SHOWN = 200
+_MAX_REDIRECTS = 5
+_REDIRECTS = {301, 302, 303, 307, 308}
 _HINTS = {401: " (check target.headers)", 403: " (check target.headers)"}
 
 
@@ -41,6 +46,9 @@ class HttpAdapter:
                     f"target.headers.{name}: value has a line break or a character "
                     "not allowed in headers"
                 )
+        self._error_secrets = _with_escaped_forms(
+            {*headers.values(), *secret_values(target.headers.values(), environ, min_length=1)}
+        )
         self._client = httpx.AsyncClient(headers=headers, timeout=target.timeout_s)
 
     async def __aenter__(self) -> Self:
@@ -65,7 +73,7 @@ class HttpAdapter:
         if response is None:
             raise TargetError(problem)
         if not response.is_success:
-            raise TargetError(_describe_status(response.status_code))
+            raise TargetError(self._describe_failure(response))
 
         valid = True
         try:
@@ -82,21 +90,72 @@ class HttpAdapter:
         """Return the response, or None and what went wrong."""
         target = self._target
         url = httpx.URL(target.url)
+        payload: dict[str, Any] | None = body
+        method: str = target.method
+        if method == "GET":
+            url = url.copy_merge_params({key: _query_value(v) for key, v in body.items()})
+            payload = None
         try:
-            # httpx limits each read; this limits the whole request.
+            # httpx limits each read; this limits the whole exchange, redirects included.
             async with asyncio.timeout(target.timeout_s):
-                if target.method == "GET":
-                    params = {key: _query_value(value) for key, value in body.items()}
-                    return await self._client.get(url.copy_merge_params(params)), ""
-                return await self._client.post(url, json=body), ""
+                for _ in range(_MAX_REDIRECTS + 1):
+                    response = await self._client.request(method, url, json=payload)
+                    location = response.headers.get("location")
+                    if response.status_code not in _REDIRECTS or not location:
+                        return response, ""
+                    new_url, problem = self._redirect(url, location)
+                    if new_url is None:
+                        return None, problem
+                    url = new_url
+                    if response.status_code == 303:
+                        method, payload = "GET", None
+                return None, f"target redirected more than {_MAX_REDIRECTS} times"
         except (TimeoutError, httpx.TimeoutException):
             return None, f"no response within {target.timeout_s:g} seconds (target.timeout_s)"
         except httpx.ConnectError:
-            # Not the whole URL, which may contain a password or key.
-            port = f":{url.port}" if url.port else ""
-            return None, f"could not connect to {url.host}{port}"
-        except httpx.HTTPError as error:
+            return None, f"could not connect to {_address(url)}"
+        except (httpx.HTTPError, httpx.InvalidURL) as error:
             return None, f"request failed ({type(error).__name__})"
+
+    def _redirect(self, url: httpx.URL, location: str) -> tuple[httpx.URL | None, str]:
+        """Return where to go next, or None and why not. Headers must not reach other hosts."""
+        new = url.join(location)
+        same_origin = (new.scheme, new.host, new.port) == (url.scheme, url.host, url.port)
+        # `port` is None for a scheme's default port, so this is 80 to 443 only.
+        upgrade = (
+            (url.scheme, new.scheme) == ("http", "https")
+            and new.host == url.host
+            and url.port is None
+            and new.port is None
+        )
+        if same_origin or upgrade:
+            return new.copy_with(username=url.username, password=url.password), ""
+        place = self._redact_error(f"{new.scheme}://{_address(new)}")
+        return None, (
+            f"target redirected to a different address, {place}, which is not followed "
+            "(set target.url to the final address if you trust it)"
+        )
+
+    def _describe_failure(self, response: httpx.Response) -> str:
+        status = response.status_code
+        hint = _HINTS.get(status, "")
+        # Redact before cutting, which could leave part of a secret.
+        text = " ".join(self._redact_error(response.text).split())
+        text = "".join(char for char in text if char.isprintable() or char in "\u200c\u200d")
+        if text:
+            end = "…" if len(text) > _MAX_BODY_SHOWN else ""
+            return f"target returned HTTP {status}{hint}: {text[:_MAX_BODY_SHOWN]}{end}"
+        try:
+            phrase = f" {HTTPStatus(status).phrase}"
+        except ValueError:
+            phrase = ""
+        return f"target returned HTTP {status}{phrase}{hint}"
+
+    def _redact_error(self, text: str) -> str:
+        """Remove every header value. Stricter than `_redact`: no answer can be damaged here."""
+        for secret in self._error_secrets:
+            text = text.replace(secret, _REDACTED)
+        return text
 
     def _redact(self, data: Any) -> Any:
         """Remove secrets that the target repeated in its response."""
@@ -127,10 +186,14 @@ def _query_value(value: Any) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
-def _describe_status(status: int) -> str:
-    try:
-        phrase = f" {HTTPStatus(status).phrase}"
-    except ValueError:
-        phrase = ""
-    hint = " (redirects are not followed)" if 300 <= status < 400 else _HINTS.get(status, "")
-    return f"target returned HTTP {status}{phrase}{hint}"
+def _address(url: httpx.URL) -> str:
+    """Return host and port only, since a URL may contain a password or key."""
+    return f"{url.host}:{url.port}" if url.port else url.host
+
+
+def _with_escaped_forms(values: set[str]) -> list[str]:
+    """Add each value as JSON, HTML and URLs would show it. Longest first."""
+    forms = set()
+    for value in values:
+        forms |= {value, json.dumps(value)[1:-1], html.escape(value), quote(value, safe="")}
+    return sorted(forms - {""}, key=len, reverse=True)

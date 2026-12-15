@@ -189,13 +189,115 @@ def test_unexpected_shape_names_the_field(payload: Any, expected: str) -> None:
     [
         (500, "target returned HTTP 500 Internal Server Error"),
         (401, "target returned HTTP 401 Unauthorized (check target.headers)"),
-        (307, "target returned HTTP 307 Temporary Redirect (redirects are not followed)"),
+        (304, "target returned HTTP 304 Not Modified"),
         (599, "target returned HTTP 599"),
     ],
 )
 def test_http_error(status: int, expected: str) -> None:
-    respx.post(URL).respond(status, headers={"location": "http://other.test/"})
+    respx.post(URL).respond(status)
     assert error_for() == expected
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (500, "KeyError: 'question'", "target returned HTTP 500: KeyError: 'question'"),
+        (422, '{"detail": "bad"}', 'target returned HTTP 422: {"detail": "bad"}'),
+        (401, "no key", "target returned HTTP 401 (check target.headers): no key"),
+        (500, "  line one\n\n  line\ttwo ", "target returned HTTP 500: line one line two"),
+        (500, "red \x1b[31mtext\x00", "target returned HTTP 500: red [31mtext"),
+        (500, "ত্রুটি", "target returned HTTP 500: ত্রুটি"),
+        (500, " \n ", "target returned HTTP 500 Internal Server Error"),
+    ],
+)
+def test_error_body_is_shown(status: int, body: str, expected: str) -> None:
+    respx.post(URL).respond(status, text=body)
+    assert error_for() == expected
+
+
+@respx.mock
+def test_long_error_body_is_cut() -> None:
+    respx.post(URL).respond(500, text="x" * 500)
+    assert error_for() == f"target returned HTTP 500: {'x' * 200}…"
+
+
+# Redirects
+
+
+def redirect(status: int, location: str) -> httpx.Response:
+    return httpx.Response(status, headers={"location": location})
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+@pytest.mark.parametrize("location", ["/ask/", "http://rag.test/ask/", "http://RAG.test:80/ask/"])
+def test_same_origin_redirect_keeps_method_body_and_headers(status: int, location: str) -> None:
+    respx.post(URL).mock(return_value=redirect(status, location))
+    final = respx.post("http://rag.test/ask/").respond(json=ANSWER)
+    assert ask("hi", headers=HEADERS, environ=ENV).response.answer == "4 books"
+    assert sent_json(final) == {"question": "hi"}
+    assert final.calls.last.request.headers["x-api-key"] == SECRET
+
+
+@respx.mock
+def test_see_other_redirect_is_followed_with_get() -> None:
+    respx.post(URL).mock(return_value=redirect(303, "/result/7"))
+    final = respx.get("http://rag.test/result/7").respond(json=ANSWER)
+    assert ask().response.answer == "4 books"
+    assert final.calls.last.request.content == b""
+
+
+@respx.mock
+def test_http_to_https_on_the_same_host_is_followed() -> None:
+    respx.post(URL).mock(return_value=redirect(301, "https://rag.test/ask"))
+    final = respx.post("https://rag.test/ask").respond(json=ANSWER)
+    assert ask("hi").response.answer == "4 books"
+    assert sent_json(final) == {"question": "hi"}
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("url", "location", "named"),
+    [
+        pytest.param(URL, "http://other.test/ask", "other.test", id="other-host"),
+        pytest.param(URL, "https://other.test/ask", "other.test", id="other-host-https"),
+        pytest.param(URL, "//other.test/ask", "other.test", id="scheme-relative"),
+        pytest.param(URL, "http://rag.test.evil.test/", "rag.test.evil.test", id="lookalike"),
+        pytest.param(URL, "http://rag.test@evil.test/", "evil.test", id="userinfo-trick"),
+        pytest.param(URL, "http://rag.test:8000/ask", "rag.test:8000", id="other-port"),
+        pytest.param(URL, "https://rag.test:8443/ask", "rag.test:8443", id="https-other-port"),
+        pytest.param("http://rag.test:8000/ask", "https://rag.test/ask", "rag.test", id="8000-443"),
+        pytest.param("https://rag.test/ask", URL, "rag.test", id="https-to-http"),
+    ],
+)
+def test_other_redirects_are_refused_without_sending_headers(
+    url: str, location: str, named: str
+) -> None:
+    first = respx.post(url).mock(return_value=redirect(307, location))
+    message = error_for(url=url, headers=HEADERS, environ=ENV)
+    scheme = "https" if location.startswith("https") else "http"
+    assert message == (
+        f"target redirected to a different address, {scheme}://{named}, which is not followed "
+        "(set target.url to the final address if you trust it)"
+    )
+    assert len(respx.calls) == first.call_count == 1
+
+
+@respx.mock
+def test_redirect_loop_stops() -> None:
+    route = respx.post(URL).mock(return_value=redirect(307, "/ask"))
+    assert error_for() == "target redirected more than 5 times"
+    assert route.call_count == 6
+
+
+@respx.mock
+def test_redirect_without_a_usable_location() -> None:
+    route = respx.post(URL)
+    route.respond(307)
+    assert error_for() == "target returned HTTP 307 Temporary Redirect"
+    route.mock(return_value=redirect(307, "http://rag.test:abc/"))
+    assert error_for() == "request failed (RemoteProtocolError)"
 
 
 @respx.mock
@@ -280,6 +382,43 @@ def test_secret_never_appears_in_error_output(
     )
     assert "case failed" in output
     assert SECRET not in output
+
+
+@respx.mock
+def test_secret_echoed_in_an_error_body_is_redacted() -> None:
+    respx.post(URL).respond(500, text=f"bad headers: Authorization='Bearer {SECRET}' ({SECRET})")
+    message = error_for(headers=HEADERS, environ=ENV)
+    assert SECRET not in message
+    assert message == "target returned HTTP 500: bad headers: Authorization='***' (***)"
+
+
+@respx.mock
+def test_secret_is_redacted_before_the_body_is_cut() -> None:
+    respx.post(URL).respond(500, text="x" * 190 + SECRET)
+    assert "s3cr" not in error_for(headers=HEADERS, environ=ENV)
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param('{"key": "p\\"<a&b>/1"}', id="json"),
+        pytest.param("key p&quot;&lt;a&amp;b&gt;/1", id="html"),
+        pytest.param("?key=p%22%3Ca%26b%3E%2F1", id="url"),
+    ],
+)
+def test_escaped_secret_in_an_error_body_is_redacted(body: str) -> None:
+    respx.post(URL).respond(500, text=body)
+    message = error_for(headers={"X": "${K}"}, environ={"K": 'p"<a&b>/1'})
+    assert "***" in message
+    assert "b" not in message.split(":", 1)[1].replace("***", "")
+
+
+@respx.mock
+def test_short_and_literal_header_values_are_redacted_in_error_bodies() -> None:
+    respx.post(URL).respond(500, text="got pin42 and literal-key")
+    message = error_for(headers={"A": "${PIN}", "B": "literal-key"}, environ={"PIN": "pin42"})
+    assert message == "target returned HTTP 500: got *** and ***"
 
 
 @respx.mock

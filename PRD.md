@@ -582,9 +582,10 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 ### 19.15 HTTP adapter (§6.2, §6.4)
 
-- **D69. Failed requests:** error messages and logs never include header values or a dump of the request. Messages are written by ragdiff, never copied from httpx or from the target's error page, since both can repeat headers. URLs are reduced to host and port.
+- **D69. Failed requests:** error messages and logs never include header values or a dump of the request. Messages are never copied from httpx, since its errors can repeat headers. URLs are reduced to host and port. The first 200 characters of the target's error response are shown ("target returned HTTP 500: KeyError: 'question'") after removing every header value, of any length, including its JSON, HTML and URL-escaped forms. A secret that the target changes in another way (decoded, shortened) cannot be recognised.
 - **D70. Secrets in responses:** if the target repeats a secret header variable in its response, it is replaced with `***` before scoring and storage. Values under 8 characters are left alone, because removing them could damage real answers.
-- **D71. Requests:** `timeout_s` limits the whole request. Redirects are not followed, since headers would go to another address. `GET` sends `body` as query parameters.
+- **D71. Redirects** are followed only within the same origin (scheme, host and port), or from http to https on the same host with default ports (80 → 443), at most 5 times. Any other redirect is an error naming the address, so headers never reach another host. The method and body are kept, except after a 303, which is followed with `GET`.
+- **D73. Requests:** `timeout_s` limits the whole request, including redirects. `GET` sends `body` as query parameters.
 - **D72. Responses:** whole-number chunk ids are accepted and turned into text. Any other unexpected shape is an error on that case, naming the field and the setting to fix.
 
 ### 19.16 Still open

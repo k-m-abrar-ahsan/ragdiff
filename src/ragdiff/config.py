@@ -234,14 +234,18 @@ def expand_headers(headers: Mapping[str, str], environ: Mapping[str, str]) -> di
     }
 
 
-def secret_values(templates: Iterable[str], environ: Mapping[str, str]) -> list[str]:
+def secret_values(
+    templates: Iterable[str],
+    environ: Mapping[str, str],
+    min_length: int = _MIN_SECRET_LENGTH,
+) -> list[str]:
     """Return the values of the variables used in `templates`, longest first.
 
     For removing secrets from text that may repeat them.
     """
     names = {name for template in templates for name in _VARIABLE.findall(template)}
     values = {environ[name] for name in names if name in environ}
-    return sorted((v for v in values if len(v) >= _MIN_SECRET_LENGTH), key=len, reverse=True)
+    return sorted((v for v in values if len(v) >= min_length), key=len, reverse=True)
 
 
 def _describe(error: ValidationError) -> list[str]:
