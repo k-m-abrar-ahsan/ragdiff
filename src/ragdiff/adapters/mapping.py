@@ -2,7 +2,13 @@
 
 from typing import Any
 
-from ragdiff.adapters.base import Citation, Context, TargetError, TargetResponse
+from ragdiff.adapters.base import (
+    Citation,
+    Context,
+    MissingFieldError,
+    TargetError,
+    TargetResponse,
+)
 from ragdiff.config import ResponseMap
 
 _MISSING = object()
@@ -61,7 +67,7 @@ def _items(data: Any, path: str) -> list[tuple[str, Any]] | None:
 def _text(data: Any, path: str, setting: str, at: str = "", *, number_ok: bool = False) -> str:
     value = _get(data, path)
     if value is _MISSING:
-        raise TargetError(f"response has no '{at}{path}' (set target.response_map.{setting})")
+        raise MissingFieldError(f"{at}{path}", f"target.response_map.{setting}")
     if number_ok and isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     if not isinstance(value, str):

@@ -139,6 +139,7 @@ target:
     citations_item: {chunk_id: doc_id, quote: excerpt}
   # for type: python
   # callable: mypkg.rag:answer   # fn(question: str, lang: str) -> dict (contract 6.2)
+  # timeout_s: 60
 
 concurrency: 4
 
@@ -588,6 +589,13 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D73. Requests:** `timeout_s` limits the whole request, including redirects. `GET` sends `body` as query parameters.
 - **D72. Responses:** whole-number chunk ids are accepted and turned into text. Any other unexpected shape is an error on that case, naming the field and the setting to fix.
 
-### 19.16 Still open
+### 19.16 Python adapter (§6.2, §6.4)
+
+- **D74. Import:** `target.callable` is imported relative to the config file's folder, like file paths, not the current working directory. `module:object.method` works too. A callable that can't be imported is a config error (exit 2).
+- **D75. Calling:** sync functions run through `asyncio.to_thread`, so `concurrency` applies to them. Async functions are awaited. An exception in the function, including `SystemExit`, is an error on that case only.
+- **D76. Timeout:** `timeout_s` applies to Python callables too. An async call is cancelled. A sync call can't be killed: the case is reported as timed out, and the call finishes in the background. Until then it occupies one of Python's worker threads, and ragdiff can't exit before it finishes.
+- **D77. Storage:** values that aren't JSON (paths, dates, objects) are stored as text.
+
+### 19.17 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

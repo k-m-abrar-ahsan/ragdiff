@@ -91,6 +91,7 @@ class PythonTarget(_Section):
 
     type: Literal["python"]
     callable: Annotated[str, Field(pattern=r"^[\w.]+:[\w.]+$")]
+    timeout_s: Annotated[float, Field(gt=0)] = 60
 
 
 class RetrievalConfig(_Section):

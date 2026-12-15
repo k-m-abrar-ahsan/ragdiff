@@ -50,6 +50,21 @@ class TargetError(Exception):
     """The target failed on one case. The message is safe to store and print."""
 
 
+class MissingFieldError(TargetError):
+    """The response lacks a field. `setting` says where it is looked up."""
+
+    def __init__(self, path: str, setting: str) -> None:
+        super().__init__(f"response has no '{path}'")
+        self.setting = setting
+
+
+def shorten(text: str, limit: int = 200) -> str:
+    """Make text from the target fit on one line, without control characters."""
+    text = " ".join(text.split())
+    text = "".join(char for char in text if char.isprintable() or char in "\u200c\u200d")
+    return text if len(text) <= limit else f"{text[:limit]}…"
+
+
 class Adapter(Protocol):
     """Asks the target one question."""
 

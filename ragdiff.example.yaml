@@ -31,7 +31,10 @@ target:
 # Example: call a Python function instead.
 # target:
 #   type: python
-#   callable: mypkg.rag:answer  # fn(question: str, lang: str) -> dict
+#   callable: mypkg.rag:answer  # fn(question: str, lang: str) -> dict, or async;
+#                               # imported from the folder of this file
+#   timeout_s: 60               # a normal (not async) function can't be stopped: it is reported
+#                               # as timed out, but keeps running in the background
 
 concurrency: 4                  # cases sent to the target at once
 

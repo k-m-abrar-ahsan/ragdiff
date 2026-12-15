@@ -17,14 +17,13 @@ from urllib.parse import quote
 
 import httpx
 
-from ragdiff.adapters.base import TargetError, TargetReply
+from ragdiff.adapters.base import MissingFieldError, TargetError, TargetReply, shorten
 from ragdiff.adapters.mapping import map_response
 from ragdiff.config import ConfigError, HttpTarget, expand_headers, secret_values
 
 _PLACEHOLDER = re.compile(r"\{(question|lang)\}")
 _HEADER_VALUE = re.compile(r"[\t\x20-\x7e]*")
 _REDACTED = "***"
-_MAX_BODY_SHOWN = 200
 _MAX_REDIRECTS = 5
 _REDIRECTS = {301, 302, 303, 307, 308}
 _HINTS = {401: " (check target.headers)", 403: " (check target.headers)"}
@@ -84,7 +83,10 @@ class HttpAdapter:
             raise TargetError("target response is not valid JSON")
 
         data = self._redact(data)
-        return TargetReply(map_response(data, self._target.response_map), data)
+        try:
+            return TargetReply(map_response(data, self._target.response_map), data)
+        except MissingFieldError as error:
+            raise TargetError(f"{error} (set {error.setting})") from None
 
     async def _send(self, body: dict[str, Any]) -> tuple[httpx.Response | None, str]:
         """Return the response, or None and what went wrong."""
@@ -140,11 +142,9 @@ class HttpAdapter:
         status = response.status_code
         hint = _HINTS.get(status, "")
         # Redact before cutting, which could leave part of a secret.
-        text = " ".join(self._redact_error(response.text).split())
-        text = "".join(char for char in text if char.isprintable() or char in "\u200c\u200d")
+        text = shorten(self._redact_error(response.text))
         if text:
-            end = "…" if len(text) > _MAX_BODY_SHOWN else ""
-            return f"target returned HTTP {status}{hint}: {text[:_MAX_BODY_SHOWN]}{end}"
+            return f"target returned HTTP {status}{hint}: {text}"
         try:
             phrase = f" {HTTPStatus(status).phrase}"
         except ValueError:
