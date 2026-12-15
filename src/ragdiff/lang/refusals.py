@@ -89,12 +89,15 @@ class RefusalClassifier:
         """Return REFUSED if every clause refuses, ANSWERED if none does, else PARTIAL.
 
         Sentences are split into clauses at words such as "but". Boilerplate and lead-ins
-        such as "I searched the documents" don't count.
+        such as "I searched the documents" don't count, but an answer with nothing
+        else besides boilerplate is a refusal.
         """
         language = self._registry.for_text(answer, self._lang)
-        refused = unclear = answered = False
+        refused = unclear = answered = boilerplate = False
         for sentence in language.split_sentences(answer):
-            for clause in self._clauses(self._strip_boilerplate(sentence)):
+            text, stripped = self._strip_boilerplate(sentence)
+            boilerplate = boilerplate or stripped
+            for clause in self._clauses(text):
                 if not any(char.isalnum() for char in clause):
                     continue
                 if any(pattern.search(clause) for pattern in self._refusals):
@@ -107,6 +110,8 @@ class RefusalClassifier:
             return AnswerKind.REFUSED
         if refused or unclear:
             return AnswerKind.PARTIAL
+        if boilerplate and not answered:
+            return AnswerKind.REFUSED  # "Sorry, please contact the office."
         return AnswerKind.ANSWERED
 
     def _may_be_refusal(self, clause: str) -> bool:
@@ -127,13 +132,17 @@ class RefusalClassifier:
             return [*self._clause_break.split(first), *self._clause_break.split(rest)]
         return self._clause_break.split(text)
 
-    def _strip_boilerplate(self, sentence: str) -> str:
+    def _strip_boilerplate(self, sentence: str) -> tuple[str, bool]:
+        """Return the normalized sentence without boilerplate, and whether it had any."""
         # The Bangla normalizer leaves other scripts readable, and using it for every
         # language keeps the text in the form `compile_pattern` gives the patterns.
         text = normalize_bangla(sentence)
+        found = False
         for pattern in self._boilerplate:
-            text = pattern.sub("", text).strip()
-        return text
+            text, count = pattern.subn("", text)
+            text = text.strip()
+            found = found or count > 0
+        return text, found
 
 
 def _default_also_match(lang: str) -> list[str]:

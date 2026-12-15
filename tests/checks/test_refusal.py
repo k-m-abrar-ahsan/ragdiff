@@ -2,7 +2,7 @@ import pytest
 
 from ragdiff.adapters.base import TargetResponse
 from ragdiff.checks.base import CheckResult, CheckStatus
-from ragdiff.checks.refusal import check_refusal, is_ambiguous
+from ragdiff.checks.refusal import check_refusal, is_ambiguous, is_empty
 from ragdiff.dataset.schema import GoldenCase
 from ragdiff.lang.refusals import RefusalClassifier
 from ragdiff.lang.registry import default_registry
@@ -77,3 +77,25 @@ def test_unanswerable_case_must_refuse_by_default() -> None:
     case = GoldenCase.model_validate({"id": "c1", "question": "?", "type": "unanswerable"})
     classifier = RefusalClassifier.build(REGISTRY, "en")
     assert check_refusal(case, TargetResponse(answer="It is 5."), classifier).status is FAIL
+
+
+@pytest.mark.parametrize("must_refuse", [True, False])
+@pytest.mark.parametrize("answer", ["", "  \n\t ", "\u200b", "...", "।"])
+def test_empty_answer_fails_either_way(answer: str, must_refuse: bool) -> None:
+    result = check(answer, must_refuse=must_refuse)
+    assert (result.status, result.score, result.detail) == (FAIL, 0.0, "empty answer")
+    assert is_empty(CheckResult.model_validate_json(result.model_dump_json()))
+    assert not is_ambiguous(result)
+
+
+def test_other_failures_are_not_counted_as_empty() -> None:
+    assert not is_empty(check(ANSWERED["en"], must_refuse=True))
+    assert not is_empty(check(REFUSED["en"], must_refuse=False))
+
+
+@pytest.mark.parametrize(
+    ("lang", "answer"), [("bn", "দুঃখিত।"), ("en", "Sorry, please contact the office.")]
+)
+def test_boilerplate_only_answer_is_a_refusal(lang: str, answer: str) -> None:
+    assert check(answer, must_refuse=True, lang=lang).status is PASS
+    assert check(answer, must_refuse=False, lang=lang).detail == "refused: over-refusal"

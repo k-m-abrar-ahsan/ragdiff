@@ -1,4 +1,4 @@
-"""Did the target refuse exactly when it should? (PRD §8.3, D40-D43)"""
+"""Did the target refuse exactly when it should? (PRD §8.3, D40-D43, D67)"""
 
 from ragdiff.adapters.base import TargetResponse
 from ragdiff.checks.base import CheckResult, CheckStatus
@@ -8,6 +8,7 @@ from ragdiff.lang.refusals import AnswerKind, RefusalClassifier
 NAME = "refusal"
 
 _AMBIGUOUS = "ambiguous"
+_EMPTY = "empty"
 
 
 def check_refusal(
@@ -16,8 +17,17 @@ def check_refusal(
     """Compare how the answer was classified with the case's `must_refuse`.
 
     `classifier` must be built for the case's language. `detail` starts with the
-    classification: refused, answered or partial.
+    classification: refused, answered or partial. An answer with no letters or digits is
+    none of these, and always fails.
     """
+    if not any(char.isalnum() for char in response.answer):
+        return CheckResult(
+            name=NAME,
+            status=CheckStatus.FAIL,
+            score=0.0,
+            detail="empty answer",
+            metrics={_EMPTY: 1.0},
+        )
     kind = classifier.classify(response.answer)
     if case.must_refuse:
         if kind is AnswerKind.PARTIAL:
@@ -43,3 +53,8 @@ def check_refusal(
 def is_ambiguous(result: CheckResult) -> bool:
     """Whether a result is an ambiguous partial, which reports must count separately (D42)."""
     return result.name == NAME and _AMBIGUOUS in result.metrics
+
+
+def is_empty(result: CheckResult) -> bool:
+    """Whether the answer was empty, which reports must count separately (D67)."""
+    return result.name == NAME and _EMPTY in result.metrics

@@ -90,9 +90,14 @@ def test_closer_does_not_count(lang: str, closer: str) -> None:
         ("en", "The fee is 3 taka; please contact the desk. It is not mentioned.", PARTIAL),
         ("en", "I cannot answer this, please consult a lawyer.", REFUSED),
         ("bn", "ফি ৩ টাকা, আরও তথ্যের জন্য ডেস্কে যোগাযোগ করুন। উল্লেখ নেই।", PARTIAL),
-        # Nothing but boilerplate contains no refusal, so it isn't one.
-        ("en", "Please contact the office.", ANSWERED),
-        ("en", "", ANSWERED),
+        # Nothing but boilerplate declines without saying so (D68).
+        ("en", "Sorry.", REFUSED),
+        ("en", "Please contact the office.", REFUSED),
+        ("en", "Sorry, please contact the office.", REFUSED),
+        ("en", "Sorry, but I searched the documents.", REFUSED),
+        ("bn", "দুঃখিত।", REFUSED),
+        ("bn", "দুঃখিত। আরও তথ্যের জন্য অফিসে যোগাযোগ করুন।", REFUSED),
+        ("bn-latn", "Dukkhito.", REFUSED),
     ],
 )
 def test_boilerplate_edge_cases(lang: str, text: str, expected: AnswerKind) -> None:

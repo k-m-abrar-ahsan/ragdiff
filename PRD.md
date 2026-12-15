@@ -241,8 +241,9 @@ For each citation:
    | not `must_refuse` | fail (*over-refusal*) | pass | pass |
    | `must_refuse` | pass | fail (*hallucinated answer*) | skip (*partial refusal, ambiguous*) |
 
-4. The check's `detail` always includes the classification. Reports count ambiguous partials separately, never silently.
-5. From M3, if `judge_fallback` is on and a judge is configured, the judge decides the unclear cases (an ambiguous partial, or no pattern matched) with a yes/no "does this answer decline to answer?" (single call, temperature 0).
+4. An empty answer (no letters or digits) fails for both kinds of case, with detail "empty answer". An answer that is only boilerplate ("দুঃখিত।", "Sorry, please contact the office.") is `refused`.
+5. The check's `detail` includes the classification. Reports count ambiguous partials and empty answers separately, never silently.
+6. From M3, if `judge_fallback` is on and a judge is configured, the judge decides the unclear cases (an ambiguous partial, or no pattern matched) with a yes/no "does this answer decline to answer?" (single call, temperature 0).
 
 ---
 
@@ -570,11 +571,14 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D61. Exact matches respect numbers:** "৫০ টাকা" does not match inside "১৫০ টাকা".
 - **D62. Citation score** is the lowest match among the case's citations (0–1); `detail` lists every one. A response with no citations is `skip`.
 
-- **D63. Numbers:** every number in the quote must appear in the matched span, not just anywhere in the chunk, in the same order. Formats are equal: 1,500 = 1500 = ১,৫০০ = ১৫০০.
-- **D64. Negations:** the quote and the matched span must contain the same number of negations: না, নেই, নয়, নাই, নি and the suffix -নি (যায়নি, করেনি), not, no, never, cannot, n't, without, na, nei, nai. Ordinary words ending in নি (পানি) are on both sides and cancel out. A negation right beside the span, with no punctuation between, belongs to it, so a quote that stops just before "না" fails.
+- **D63. Numbers:** every number in the quote must appear in the matched span, not just anywhere in the chunk, in the same order (order approved by the owner). Formats are equal: 1,500 = 1500 = ১,৫০০ = ১৫০০.
+- **D64. Negations:** the quote and the matched span must contain the same number of negations: না, নেই, নয়, নাই, নি and the suffix -নি (যায়নি, করেনি), not, no, never, cannot, n't, without, na, nei, nai. Ordinary words ending in নি (পানি) are on both sides and cancel out. A negation right beside the span, with no punctuation between, belongs to it, so a quote that stops just before "না" fails (approved by the owner).
 - **D65. Case** is ignored when matching quotes.
 - **D66. Word diff:** whenever the quote and the matched span differ, the check's `detail` lists the changed, missing and added words.
 - **Known limitations:** number words (পঞ্চাশ) are not compared with digits. Prefix negation (বৈধ → অবৈধ) is not detected, but the word diff shows it.
+
+- **D67. Empty answers** (no letters or digits) fail the refusal check on both kinds of case, with detail "empty answer". Reports count them separately from other failures.
+- **D68. Boilerplate-only answers** ("দুঃখিত।", "Sorry, please contact the office.") are classified as `refused`.
 
 ### 19.15 Still open
 
