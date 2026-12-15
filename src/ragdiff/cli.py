@@ -6,7 +6,12 @@ import typer
 
 from ragdiff import __version__
 
-app = typer.Typer(name="ragdiff", no_args_is_help=True)
+app = typer.Typer(
+    name="ragdiff",
+    no_args_is_help=True,
+    # Local variables in a crash report could include secrets (D27).
+    pretty_exceptions_show_locals=False,
+)
 
 
 def _print_version(value: bool) -> None:

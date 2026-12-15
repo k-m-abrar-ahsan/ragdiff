@@ -580,6 +580,13 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D67. Empty answers** (no letters or digits) fail the refusal check on both kinds of case, with detail "empty answer". Reports count them separately from other failures.
 - **D68. Boilerplate-only answers** ("দুঃখিত।", "Sorry, please contact the office.") are classified as `refused`.
 
-### 19.15 Still open
+### 19.15 HTTP adapter (§6.2, §6.4)
+
+- **D69. Failed requests:** error messages and logs never include header values or a dump of the request. Messages are written by ragdiff, never copied from httpx or from the target's error page, since both can repeat headers. URLs are reduced to host and port.
+- **D70. Secrets in responses:** if the target repeats a secret header variable in its response, it is replaced with `***` before scoring and storage. Values under 8 characters are left alone, because removing them could damage real answers.
+- **D71. Requests:** `timeout_s` limits the whole request. Redirects are not followed, since headers would go to another address. `GET` sends `body` as query parameters.
+- **D72. Responses:** whole-number chunk ids are accepted and turned into text. Any other unexpected shape is an error on that case, naming the field and the setting to fix.
+
+### 19.16 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

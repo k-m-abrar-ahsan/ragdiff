@@ -1,7 +1,7 @@
 """Load and validate `ragdiff.yaml` (PRD §6.4)."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -21,6 +21,10 @@ from ragdiff.dataset.schema import LangCode
 from ragdiff.lang.bn import NormalizeStep
 
 _VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+# Shorter values are unlikely to be secrets, and removing them could damage real answers.
+_MIN_SECRET_LENGTH = 8
 
 
 class ConfigError(Exception):
@@ -228,6 +232,16 @@ def expand_headers(headers: Mapping[str, str], environ: Mapping[str, str]) -> di
         name: expand_secret(f"target.headers.{name}", template, environ)
         for name, template in headers.items()
     }
+
+
+def secret_values(templates: Iterable[str], environ: Mapping[str, str]) -> list[str]:
+    """Return the values of the variables used in `templates`, longest first.
+
+    For removing secrets from text that may repeat them.
+    """
+    names = {name for template in templates for name in _VARIABLE.findall(template)}
+    values = {environ[name] for name in names if name in environ}
+    return sorted((v for v in values if len(v) >= _MIN_SECRET_LENGTH), key=len, reverse=True)
 
 
 def _describe(error: ValidationError) -> list[str]:
