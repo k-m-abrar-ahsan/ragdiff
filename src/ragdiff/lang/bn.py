@@ -89,6 +89,7 @@ class BanglaLanguage:
         self._boilerplate_patterns = [
             compile_pattern(line) for line in load_builtin_words("boilerplate", patterns)
         ]
+        self._clause_words = load_builtin_words("clauses", patterns)
         # Bangla legal text mixes in English, so both lists apply.
         builtin = (
             load_builtin_words("abbreviations", "bn") + load_builtin_words("abbreviations", "en")
@@ -120,3 +121,7 @@ class BanglaLanguage:
     def boilerplate_patterns(self) -> list[re.Pattern[str]]:
         """Return the built-in Bangla or Banglish openers and closers."""
         return self._boilerplate_patterns
+
+    def clause_words(self) -> list[str]:
+        """Return the built-in Bangla or Banglish clause words."""
+        return self._clause_words

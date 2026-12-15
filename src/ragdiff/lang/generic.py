@@ -22,6 +22,7 @@ class GenericLanguage:
         self._boilerplate_patterns = [
             compile_pattern(line) for line in load_builtin_words("boilerplate", "en")
         ]
+        self._clause_words = load_builtin_words("clauses", "en")
         self._splitter = SentenceSplitter(
             LATIN_BOUNDARY,
             abbreviations=[*builtin, *extra_abbreviations],
@@ -44,3 +45,7 @@ class GenericLanguage:
     def boilerplate_patterns(self) -> list[re.Pattern[str]]:
         """Return the built-in English openers and closers."""
         return self._boilerplate_patterns
+
+    def clause_words(self) -> list[str]:
+        """Return the built-in English clause words."""
+        return self._clause_words

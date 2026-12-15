@@ -115,3 +115,53 @@ def test_user_boilerplate_extends_or_replaces_the_builtin(tmp_path: Path) -> Non
     assert kind(PatternSource()) is PARTIAL
     assert kind(PatternSource(extra=path)) is REFUSED
     assert kind(PatternSource(builtin=False, extra=path)) is PARTIAL
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("en", "The fee is 3 taka, but the payment method is not mentioned."),
+        ("en", "The fee is 3 taka; however, the payment method is not mentioned."),
+        ("en", "The payment method is not mentioned, although the fee is 3 taka."),
+        ("en", "The payment method is not mentioned though the fee is 3 taka."),
+        ("en", "All fees are listed except the late fee, which is not mentioned."),
+        ("en", "The fee is 3 taka; the payment method is not mentioned."),
+        ("bn", "ফি ৩ টাকা, তবে পরিশোধের পদ্ধতি উল্লেখ নেই।"),
+        ("bn", "ফি ৩ টাকা কিন্তু পরিশোধের পদ্ধতি উল্লেখ নেই।"),
+        ("bn", "ফি ৩ টাকা, অবশ্য পরিশোধের পদ্ধতি উল্লেখ নেই।"),
+        ("bn", "পরিশোধের পদ্ধতি উল্লেখ নেই, যদিও ফি ৩ টাকা।"),
+        ("bn", "ফি ৩ টাকা; পরিশোধের পদ্ধতি উল্লেখ নেই।"),
+        ("bn-latn", "Fee 3 taka, tobe method ullekh nei."),
+        ("bn-latn", "Fee 3 taka kintu method ullekh nei."),
+        ("bn-latn", "Method ullekh nei, jodio fee 3 taka."),
+        ("en", "- The fee is 3 taka\n- The payment method is not mentioned"),
+        ("bn", "- ফি ৩ টাকা\n- পরিশোধের পদ্ধতি উল্লেখ নেই"),
+    ],
+)
+def test_refusal_joined_to_an_answer_is_partial(lang: str, text: str) -> None:
+    assert classify(lang, text) is PARTIAL
+
+
+@pytest.mark.parametrize(
+    ("lang", "text", "expected"),
+    [
+        ("en", "I'm sorry, but it is not mentioned.", REFUSED),
+        ("en", "It is not mentioned, though.", REFUSED),
+        ("en", "However, it is not mentioned.", REFUSED),
+        ("bn", "দুঃখিত, কিন্তু উল্লেখ নেই।", REFUSED),
+        ("bn", "তবে উল্লেখ নেই।", REFUSED),
+        ("en", "Butter is not mentioned.", REFUSED),
+        ("en", "The fee is 3 taka, but students pay 2.", ANSWERED),
+        # Part of a longer word, not the conjunction.
+        ("bn", "বাস্তবে উল্লেখ নেই।", REFUSED),
+    ],
+)
+def test_clause_words_alone_do_not_change_the_result(
+    lang: str, text: str, expected: AnswerKind
+) -> None:
+    assert classify(lang, text) is expected
+
+
+def test_clauses_are_not_split_outside_refusal_classification() -> None:
+    text = "The fee is 3 taka, but the payment method is not mentioned."
+    assert registry.get("en").split_sentences(text) == [text]

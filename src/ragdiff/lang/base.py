@@ -22,3 +22,7 @@ class Language(Protocol):
     def boilerplate_patterns(self) -> list[re.Pattern[str]]:
         """Return the built-in patterns for openers and closers that carry no answer."""
         ...
+
+    def clause_words(self) -> list[str]:
+        """Return the words and signs that join two clauses, such as "but"."""
+        ...

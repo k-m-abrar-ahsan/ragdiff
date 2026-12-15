@@ -1,4 +1,4 @@
-"""Sentence splitting shared by the language implementations (PRD D9, D33-D37)."""
+"""Sentence splitting shared by the language implementations (PRD D9, D33-D37, D50)."""
 
 import re
 from collections.abc import Callable, Iterable
@@ -16,6 +16,11 @@ _NUMBER = r"\d{1,4}(?:\.\d{1,3})*[^\W\d_]?(?:\(\w{1,4}\))*"  # 66, 3.1, ৬৬�
 _PARENS = r"(?:\(\w{1,4}\))+"  # (ক), (1)(a)
 _LETTER = r"(?:[ivx]{1,5}|[^\W\d_])"  # IV, A, ক
 _END = r"\s*[.।]"
+
+# A line starting like this is a list item: "- x", "•x", "১. x", "1) x", "(ক) x", "(iv) x"
+_LIST_ITEM = re.compile(
+    r"(?:[-*]\s|•|\d{1,3}[.)]\s|\((?:\d{1,3}|[ivx]{1,5}|[^\W\d_])\))", re.IGNORECASE
+)
 
 # Abbreviations that are also ordinary words, and so only count before a number.
 _NUMBER_ONLY = {"no."}
@@ -43,25 +48,49 @@ class SentenceSplitter:
         keywords = [normalize(item) for item in headings]
         # "Q." isn't an abbreviation, but must not split from its number in "Q. 5."
         self._number_only |= {word for word in keywords if word.endswith(".")}
-        self._heading = _heading_pattern(keywords)
+        self._heading, self._open_heading = _heading_patterns(keywords)
 
     def split(self, text: str) -> list[str]:
-        """Return the sentences of `text`, unchanged apart from surrounding whitespace."""
+        """Return the sentences of `text`.
+
+        Lines are joined with a space, since text from PDFs breaks mid-sentence. Only a blank
+        line or the start of a list item ends a sentence. Other characters are unchanged.
+        """
+        sentences: list[str] = []
+        heading = ""
+        for block in _blocks(text):
+            found, rest = self._split_block(block)
+            if rest and not self._is_heading_line(rest):
+                found.append(rest)
+                rest = ""
+            if found:
+                sentences += [heading + found[0], *found[1:]]
+                heading = ""
+            if rest:
+                heading += f"{rest} "
+        return [*sentences, heading.strip()] if heading else sentences
+
+    def _split_block(self, block: str) -> tuple[list[str], str]:
+        """Split text that has no line breaks. Also return what follows the last sentence."""
         sentences = []
         start = 0
-        for match in self._boundary.finditer(text):
+        for match in self._boundary.finditer(block):
             is_single_dot = match[0].rstrip(_CLOSERS) == "."
             if is_single_dot and self._is_abbreviation(
-                text[start : match.start() + 1], text[match.end() :]
+                block[start : match.start() + 1], block[match.end() :]
             ):
                 continue
-            sentence = text[start : match.end()].strip()
+            sentence = block[start : match.end()].strip()
             if self._heading.fullmatch(self._normalize(sentence)):
                 continue  # keep `start`, so the heading joins the next sentence
             sentences.append(sentence)
             start = match.end()
-        rest = text[start:].strip()
-        return [*sentences, rest] if rest else sentences
+        return sentences, block[start:].strip()
+
+    def _is_heading_line(self, text: str) -> bool:
+        """Whether the end of a block is a heading, for which a terminator is optional."""
+        text = self._normalize(text)
+        return bool(self._heading.fullmatch(text) or self._open_heading.fullmatch(text))
 
     def _is_abbreviation(self, before: str, after: str) -> bool:
         """Whether the dot that ends `before` belongs to an abbreviation."""
@@ -102,10 +131,30 @@ class SentenceSplitter:
         return self._normalize(re.sub(r"^[\d.,]+", "", word.lstrip(_OPENERS)))
 
 
-def _heading_pattern(keywords: Iterable[str]) -> re.Pattern[str]:
-    """Match text that is nothing but section numbers, with or without a keyword."""
+def _blocks(text: str) -> list[str]:
+    """Join wrapped lines, starting a new block at blank lines and list items."""
+    blocks: list[list[str]] = [[]]
+    for line in re.split(r"\r?\n", text):
+        line = line.strip()
+        if not line or _LIST_ITEM.match(line):
+            blocks.append([])
+        if line:
+            blocks[-1].append(line)
+    return [" ".join(lines) for lines in blocks if lines]
+
+
+def _heading_patterns(keywords: Iterable[str]) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """Match text that is nothing but section numbers, with or without a keyword.
+
+    The second pattern matches a keyword heading with no terminator. A bare number without
+    one is not a heading, because it may be the answer.
+    """
     words = "|".join(re.escape(word.removesuffix(".")) for word in keywords)
-    numbered = rf"(?:{words})\.?(?:[\s\-–]*(?:{_NUMBER}|{_PARENS})|[\s\-–]+{_LETTER}){_END}"
+    keyword = rf"(?:{words})\.?(?:[\s\-–]*(?:{_NUMBER}|{_PARENS})|[\s\-–]+{_LETTER})"
     # One bracket at a time: repeating here and below would backtrack exponentially.
     bare = rf"\(\w{{1,4}}\)(?:{_END})?|{_NUMBER}{_END}"
-    return re.compile(rf"(?:(?:{numbered}|{bare})\s*)+", re.IGNORECASE)
+    complete = rf"(?:(?:{keyword}{_END}|{bare})\s*)"
+    return (
+        re.compile(f"{complete}+", re.IGNORECASE),
+        re.compile(f"{complete}*{keyword}", re.IGNORECASE),
+    )

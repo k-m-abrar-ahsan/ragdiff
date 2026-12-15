@@ -79,10 +79,6 @@ def test_marker_without_terminator_stays_with_its_sentence(marker: str) -> None:
     assert bangla.split_sentences(text) == [text]
 
 
-def test_marker_on_its_own_line_keeps_original_text() -> None:
-    assert bangla.split_sentences("৬৬।\nবই ফেরত দিন।") == ["৬৬।\nবই ফেরত দিন।"]
-
-
 def test_marker_with_nothing_after_it_is_kept() -> None:
     assert bangla.split_sentences("শেষ। ৬৬।") == ["শেষ।", "৬৬।"]
 

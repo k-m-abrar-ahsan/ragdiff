@@ -1,0 +1,9 @@
+# Words and signs that join two clauses. One per line, ignoring case.
+# Only refusal classification splits here, so "The fee is 3 taka, but the method is not
+# mentioned" counts as a partial answer.
+;
+but
+however
+although
+though
+except

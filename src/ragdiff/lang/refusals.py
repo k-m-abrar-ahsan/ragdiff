@@ -1,4 +1,4 @@
-"""Classify answers as refused, answered or partial (PRD §8.3, D8, D29, D40-D43)."""
+"""Classify answers as refused, answered or partial (PRD §8.3, D8, D29, D40-D43, D49)."""
 
 import re
 from collections.abc import Callable, Iterable
@@ -37,11 +37,13 @@ class RefusalClassifier:
         lang: str,
         refusals: Iterable[re.Pattern[str]],
         boilerplate: Iterable[re.Pattern[str]],
+        clause_words: Iterable[str],
     ) -> None:
         self._registry = registry
         self._lang = lang
         self._refusals = list(refusals)
         self._boilerplate = list(boilerplate)
+        self._clause_break = _clause_pattern(clause_words)
 
     @classmethod
     def build(
@@ -65,23 +67,24 @@ class RefusalClassifier:
             lang,
             _collect(refusals or PatternSource(), languages, lambda x: x.refusal_patterns()),
             _collect(boilerplate or PatternSource(), languages, lambda x: x.boilerplate_patterns()),
+            [word for language in languages for word in language.clause_words()],
         )
 
     def classify(self, answer: str) -> AnswerKind:
-        """Return REFUSED if every sentence refuses, ANSWERED if none does, else PARTIAL.
+        """Return REFUSED if every clause refuses, ANSWERED if none does, else PARTIAL.
 
-        Sentences that are only boilerplate don't count.
+        Sentences are split into clauses at words such as "but". Boilerplate doesn't count.
         """
         language = self._registry.for_text(answer, self._lang)
         refused = answered = False
         for sentence in language.split_sentences(answer):
-            text = self._strip_boilerplate(sentence)
-            if not any(char.isalnum() for char in text):
-                continue
-            if any(pattern.search(text) for pattern in self._refusals):
-                refused = True
-            else:
-                answered = True
+            for clause in self._clause_break.split(self._strip_boilerplate(sentence)):
+                if not any(char.isalnum() for char in clause):
+                    continue
+                if any(pattern.search(clause) for pattern in self._refusals):
+                    refused = True
+                else:
+                    answered = True
         if refused:
             return AnswerKind.PARTIAL if answered else AnswerKind.REFUSED
         return AnswerKind.ANSWERED
@@ -98,6 +101,17 @@ class RefusalClassifier:
 def _default_also_match(lang: str) -> list[str]:
     is_banglish = f"{lang.lower()}-".startswith("bn-latn-")
     return ["bn", "en"] if is_banglish else ["en"]
+
+
+def _clause_pattern(words: Iterable[str]) -> re.Pattern[str]:
+    """Match any of `words` as a whole word, or anywhere if it is punctuation."""
+    parts = []
+    for word in words:
+        escaped = re.escape(normalize_bangla(word))
+        # Not \b, which also matches inside Bangla words, next to vowel signs.
+        whole = rf"(?<![^\s,.;:()–—-]){escaped}(?![^\s,.;:()–—-])"
+        parts.append(whole if any(char.isalnum() for char in word) else escaped)
+    return re.compile("|".join(parts), re.IGNORECASE)
 
 
 def _collect(

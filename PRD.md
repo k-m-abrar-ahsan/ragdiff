@@ -223,9 +223,9 @@ For each citation:
 
 ### 8.3 Refusal
 1. Split the answer into sentences and remove boilerplate (language-aware, normalized): openers such as "Sorry", "দুঃখিত", "I'm afraid", and closers such as "Please contact…", "আরও তথ্যের জন্য… যোগাযোগ করুন", "consult a lawyer".
-2. Match each remaining sentence against the language's refusal patterns and classify the answer:
-   - every sentence refuses → `refused`
-   - no sentence refuses → `answered`
+2. Split each remaining sentence into clauses at words such as "but" or "তবে" and at ";" (D49). Match each clause against the language's refusal patterns and classify the answer:
+   - every clause refuses → `refused`
+   - no clause refuses → `answered`
    - a mix → `partial`
 3. Outcomes:
 
@@ -536,6 +536,11 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D47. `normalize`** on a language other than Bangla is an error, since it would have no effect.
 - **D48. Unset environment variables** fail when a run starts, not when the config is loaded, so commands such as `show` work without the secrets.
 
-### 19.12 Still open
+### 19.12 Clauses and line breaks (§8.3, §9)
+
+- **D49. Clause splitting**, for refusal classification only: sentences are also split at but, however, although, though, except, যদিও, তবে, কিন্তু, অবশ্য, tobe, kintu, jodio and ";". The lists live in `lang/clauses/{en,bn,bn-latn}.txt`.
+- **D50. Line breaks** end a sentence only before a list item (-, •, *, ১., 1., 1), (ক), (১)) or at a blank line. Other lines are joined with a space, because text extracted from PDFs breaks mid-sentence. Heading merge (D35, D36) still applies across line breaks.
+
+### 19.13 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
