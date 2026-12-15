@@ -100,6 +100,7 @@ class CitationConfig(_Section):
 
     method: Literal["fuzzy", "exact"] = "fuzzy"
     threshold: Annotated[float, Field(ge=0, le=100)] = 90
+    min_fuzzy_length: Annotated[int, Field(ge=0)] = 15
 
 
 class RefusalConfig(_Section):

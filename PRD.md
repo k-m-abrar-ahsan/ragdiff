@@ -144,7 +144,7 @@ concurrency: 4
 
 checks:
   retrieval: {k: 5}
-  citation: {method: fuzzy, threshold: 90}
+  citation: {method: fuzzy, threshold: 90, min_fuzzy_length: 15}
   refusal: {judge_fallback: true}
 
 languages:
@@ -219,6 +219,8 @@ For each citation:
 2. If `quote` is present: normalize the quote and the chunk text (language-aware, §9), then match.
    - `method: exact` → substring after normalization.
    - `method: fuzzy` → `rapidfuzz.fuzz.partial_ratio ≥ threshold`.
+   - Quotes shorter than `min_fuzzy_length` must match exactly, whatever the method (D59).
+   - Quotes with "…" or "..." are split there, and every piece must match, in order (D60).
 - Case passes if all citations pass. Report the per-citation match score.
 
 ### 8.3 Refusal
@@ -556,6 +558,11 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 ### 19.14 Checks (§8)
 
 - **D58. `mrr@k`:** MRR is computed within the top k, like hit@k and recall@k. Over all returned chunks, runs that return different numbers of chunks would not be comparable.
+
+- **D59. Short quotes:** if the normalized quote is shorter than `checks.citation.min_fuzzy_length` (default 15 characters), it must match exactly, because `partial_ratio` scores short quotes such as "৬৬" or "৫০ টাকা" close to 100 against unrelated chunks.
+- **D60. Ellipses:** quotes are split at "…" and "..." (with or without brackets). Every piece must match in the chunk, in order. Pieces under the minimum length follow D59.
+- **D61. Exact matches respect numbers:** "৫০ টাকা" does not match inside "১৫০ টাকা".
+- **D62. Citation score** is the lowest match among the case's citations (0–1); `detail` lists every one. A response with no citations is `skip`.
 
 ### 19.15 Still open
 

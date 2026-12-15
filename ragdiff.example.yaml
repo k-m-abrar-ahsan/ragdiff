@@ -41,6 +41,7 @@ checks:
   citation:
     method: fuzzy               # fuzzy | exact
     threshold: 90               # 0-100, fuzzy only
+    min_fuzzy_length: 15        # shorter quotes must match exactly
   refusal:
     judge_fallback: true        # ask the judge about unclear answers (needs the judge)
 
