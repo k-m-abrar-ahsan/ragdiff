@@ -2,15 +2,31 @@ from pathlib import Path
 
 import pytest
 
-from ragdiff.lang.refusals import RefusalMatcher
+from ragdiff.lang.refusals import AnswerKind, PatternSource, RefusalClassifier
 from ragdiff.lang.registry import default_registry
 from ragdiff.lang.wordlists import LanguageFileError
 
 registry = default_registry()
 
 
-def matcher(lang: str, also_match: list[str] | None = None, **options: object) -> RefusalMatcher:
-    return RefusalMatcher.build(registry, lang, also_match=also_match, **options)  # type: ignore[arg-type]
+class Matcher:
+    """Answers whether a one-sentence text is a refusal."""
+
+    def __init__(self, classifier: RefusalClassifier) -> None:
+        self._classifier = classifier
+
+    def matches(self, text: str) -> bool:
+        return self._classifier.classify(text) is AnswerKind.REFUSED
+
+
+def matcher(
+    lang: str,
+    also_match: list[str] | None = None,
+    builtin: bool = True,
+    extra: Path | None = None,
+) -> Matcher:
+    source = PatternSource(builtin=builtin, extra=extra)
+    return Matcher(RefusalClassifier.build(registry, lang, also_match=also_match, refusals=source))
 
 
 REFUSALS = {

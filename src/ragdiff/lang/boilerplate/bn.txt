@@ -1,0 +1,8 @@
+# Bangla boilerplate: polite openers and closers that are neither an answer nor a refusal.
+# One regex per line. Only the matched text is removed from the sentence.
+# Text is normalized first, as described in patterns/bn.txt.
+^(?:আমি |আমরা )?(?:খুবই |আন্তরিকভাবে )?দু[ঃ:]খিত(?:,? (?:কিন্তু|তবে))?[\s,.!:]*
+^দুর্ভাগ্যবশত[ঃ:]?[\s,.]*
+(?:আরও|আরো|বিস্তারিত|অধিক) .*যোগাযোগ কর(?:ুন|তে পারেন|বেন).*
+(?:অনুগ্রহ|দয়া) করে [^,;]*যোগাযোগ কর(?:ুন|তে পারেন|বেন).*
+(?:(?:অনুগ্রহ|দয়া) করে )?(?:একজন )?(?:আইনজীবীর|উকিলের) (?:সাথে |সঙ্গে )?(?:পরামর্শ|যোগাযোগ|কথা) .*

@@ -1,10 +1,13 @@
 """Look up the implementation for a language code."""
 
+import re
 from collections.abc import Mapping
 
 from ragdiff.lang.base import Language
 from ragdiff.lang.bn import BanglaLanguage
 from ragdiff.lang.generic import GenericLanguage
+
+_BANGLA_SCRIPT = re.compile("[\u0980-\u09ff]")
 
 
 class LanguageRegistry:
@@ -27,7 +30,14 @@ class LanguageRegistry:
             parts.pop()
         return self._fallback
 
+    def for_text(self, text: str, code: str) -> Language:
+        """Return Bangla if `text` contains Bangla script, else the language for `code`.
+
+        An English or Banglish case can still get a Bangla answer or cite a Bangla chunk (D7).
+        """
+        return self.get("bn" if _BANGLA_SCRIPT.search(text) else code)
+
 
 def default_registry() -> LanguageRegistry:
     """Return a registry with the built-in languages."""
-    return LanguageRegistry({"bn": BanglaLanguage(), "bn-latn": BanglaLanguage(refusals="bn-latn")})
+    return LanguageRegistry({"bn": BanglaLanguage(), "bn-latn": BanglaLanguage(patterns="bn-latn")})

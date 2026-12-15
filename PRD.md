@@ -211,13 +211,20 @@ For each citation:
 - Case passes if all citations pass. Report the per-citation match score.
 
 ### 8.3 Refusal
-1. Detect refusal: match the answer against the language's refusal patterns (normalized).
-2. If no pattern matches and `judge_fallback` is on and a judge is configured: ask the judge a yes/no "does this answer decline to answer?" (single call, temperature 0).
+1. Split the answer into sentences and remove boilerplate (language-aware, normalized): openers such as "Sorry", "দুঃখিত", "I'm afraid", and closers such as "Please contact…", "আরও তথ্যের জন্য… যোগাযোগ করুন", "consult a lawyer".
+2. Match each remaining sentence against the language's refusal patterns and classify the answer:
+   - every sentence refuses → `refused`
+   - no sentence refuses → `answered`
+   - a mix → `partial`
 3. Outcomes:
-   - `must_refuse` and refused → pass
-   - `must_refuse` and answered → fail (*hallucinated answer*)
-   - not `must_refuse` and refused → fail (*over-refusal*)
-   - not `must_refuse` and answered → pass
+
+   | | `refused` | `answered` | `partial` |
+   |---|---|---|---|
+   | not `must_refuse` | fail (*over-refusal*) | pass | pass |
+   | `must_refuse` | pass | fail (*hallucinated answer*) | skip (*partial refusal, ambiguous*) |
+
+4. The check's `detail` always includes the classification. Reports count ambiguous partials separately, never silently.
+5. From M3, if `judge_fallback` is on and a judge is configured, the judge decides the unclear cases (an ambiguous partial, or no pattern matched) with a yes/no "does this answer decline to answer?" (single call, temperature 0).
 
 ---
 
@@ -503,6 +510,13 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D38. `abbreviations` config key (§6.4):** `{builtin: true, extra: path}`. `builtin: false` uses only the user's list; `extra` is an optional file that extends the built-ins.
 - **D39. `sentence_split` is removed** from the config (§6.4). Splitting rules live in code.
 
-### 19.10 Still open
+### 19.10 Refusal scoring (§8.3)
+
+- **D40. Three classifications:** `refused` (every sentence refuses), `answered` (none does), `partial` (a mix). §8.3 is updated with the scoring table.
+- **D41. Boilerplate** is stripped before classifying. Openers and closers live in their own pattern files, `lang/boilerplate/{en,bn,bn-latn}.txt`, and users extend them with the same shape as refusal patterns: `boilerplate: {builtin: true, extra: path}`. Only the matched text is removed, not its whole sentence.
+- **D42. Ambiguous partials:** a `must_refuse` case with a `partial` answer is `skip`, with detail "partial refusal, ambiguous". The judge decides it in M3. Reports must count these separately.
+- **D43. Visibility:** the classification is stored in the refusal check's `detail` for every case.
+
+### 19.11 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

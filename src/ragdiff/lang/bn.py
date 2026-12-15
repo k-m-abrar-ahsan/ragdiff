@@ -80,11 +80,14 @@ class BanglaLanguage:
         *,
         builtin_abbreviations: bool = True,
         extra_abbreviations: Iterable[str] = (),
-        refusals: str = "bn",
+        patterns: str = "bn",
     ) -> None:
         self._steps = tuple(steps)
         self._refusal_patterns = [
-            compile_pattern(line) for line in load_builtin_words("patterns", refusals)
+            compile_pattern(line) for line in load_builtin_words("patterns", patterns)
+        ]
+        self._boilerplate_patterns = [
+            compile_pattern(line) for line in load_builtin_words("boilerplate", patterns)
         ]
         # Bangla legal text mixes in English, so both lists apply.
         builtin = (
@@ -113,3 +116,7 @@ class BanglaLanguage:
     def refusal_patterns(self) -> list[re.Pattern[str]]:
         """Return the built-in Bangla or Banglish refusal patterns."""
         return self._refusal_patterns
+
+    def boilerplate_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in Bangla or Banglish openers and closers."""
+        return self._boilerplate_patterns

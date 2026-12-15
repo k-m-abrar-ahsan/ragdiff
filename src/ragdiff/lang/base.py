@@ -16,5 +16,9 @@ class Language(Protocol):
         ...
 
     def refusal_patterns(self) -> list[re.Pattern[str]]:
-        """Return the built-in patterns that mark an answer as a refusal."""
+        """Return the built-in patterns that mark a sentence as a refusal."""
+        ...
+
+    def boilerplate_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in patterns for openers and closers that carry no answer."""
         ...

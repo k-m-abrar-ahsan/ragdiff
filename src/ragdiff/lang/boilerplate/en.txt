@@ -1,0 +1,10 @@
+# English boilerplate: polite openers and closers that are neither an answer nor a refusal.
+# One regex per line, ignoring case. Only the matched text is removed from the sentence.
+^\W*(?:(?:I am|I['’]m|we are|we['’]re) )?(?:very |so |really )?sorry\b(?:,? but\b)?\W*
+^\W*I(?: am|['’]m) afraid\b(?: that\b)?\W*
+^\W*unfortunately\b\W*
+^\W*(?:my |our )?apologies\b(?: for (?:the|any) \w+)?\W*
+^\W*I apologi[sz]e\b(?: for (?:the|any) \w+)?(?:,? but\b)?\W*
+(?:for (?:more|further|additional) (?:information|details|help|assistance)\W+)?please (?:contact|consult|reach out|check with|get in touch)\b.*
+(?:you (?:should|may|can|might) (?:want to )?)?(?:consult|contact|speak to|talk to) (?:a|an|your) (?:\w+ )?(?:lawyer|attorney|legal (?:expert|professional|advis[eo]r))\b.*
+(?:please )?(?:let me know if|feel free to (?:ask|contact|reach out))\b.*

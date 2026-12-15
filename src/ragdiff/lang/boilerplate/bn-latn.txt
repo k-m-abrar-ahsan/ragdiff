@@ -1,0 +1,7 @@
+# Banglish boilerplate: polite openers and closers that are neither an answer nor a refusal.
+# One regex per line, ignoring case. Only the matched text is removed from the sentence.
+^\W*(?:ami |amra )?(?:khub |khubi )?duk+h?ito\b(?:,? (?:kintu|tobe)\b)?\W*
+^\W*durbhag+[yj]?o ?bosh?oto\b\W*
+\b(?:aro|aaro|bistarito) .*\bjogajog (?:korun|korte paren|korben)\b.*
+\b(?:onugroho|doya) kore [^,;]*\bjogajog (?:korun|korte paren|korben)\b.*
+\b(?:(?:onugroho|doya) kore )?(?:ekjon )?(?:ainjibi|ukil|lawyer)r?(?:er)? (?:sathe |shathe |shonge )?(?:poramorsho|jogajog|kotha)\b.*

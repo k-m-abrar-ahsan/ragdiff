@@ -19,6 +19,9 @@ class GenericLanguage:
         self._refusal_patterns = [
             compile_pattern(line) for line in load_builtin_words("patterns", "en")
         ]
+        self._boilerplate_patterns = [
+            compile_pattern(line) for line in load_builtin_words("boilerplate", "en")
+        ]
         self._splitter = SentenceSplitter(
             LATIN_BOUNDARY,
             abbreviations=[*builtin, *extra_abbreviations],
@@ -37,3 +40,7 @@ class GenericLanguage:
     def refusal_patterns(self) -> list[re.Pattern[str]]:
         """Return the built-in English refusal patterns."""
         return self._refusal_patterns
+
+    def boilerplate_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in English openers and closers."""
+        return self._boilerplate_patterns
