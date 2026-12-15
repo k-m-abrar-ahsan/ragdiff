@@ -110,3 +110,75 @@ def test_registered_for_bangla_codes(code: str) -> None:
 
 def test_english_is_not_bangla() -> None:
     assert not isinstance(default_registry().get("en"), BanglaLanguage)
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "ধারা ৬৬।",
+        "ধারা-৬৬।",
+        "ধারা ৬৬ক।",
+        "ধারা ৬৬(১)।",
+        "উপ-ধারা (১)।",
+        "অনুচ্ছেদ ১২।",
+        "অধ্যায় ৩।",
+        "বিধি ৫.",
+        "তফসিল ক।",
+        "প্রশ্ন ১।",
+        "ধাপ ২।",
+        "Section 66.",
+        "অধ্যায় ৩। ধারা ৬৬।",
+    ],
+)
+def test_heading_merges_with_the_following_sentence(heading: str) -> None:
+    text = f"আগের কথা। {heading} কেউ বই ছিঁড়বেন না। শেষ।"
+    assert bangla.split_sentences(text) == [
+        "আগের কথা।",
+        f"{heading} কেউ বই ছিঁড়বেন না।",
+        "শেষ।",
+    ]
+
+
+def test_heading_matches_either_spelling_of_yya() -> None:
+    for yya in ("য়", "য়"):
+        text = f"অধ্যা{yya} ৩। বই ফেরত দিন।"
+        assert bangla.split_sentences(text) == [text]
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "এটি ধারা ৬৬।",
+        "ধারা ৬৬ দেখুন।",
+        "ধারা ৬৬ ও ৬৭।",
+        "ধারা ৬৬?",
+        "ধারা।",
+        "প্রশ্ন কঠিন।",
+    ],
+)
+def test_sentence_with_more_than_a_heading_stays_separate(sentence: str) -> None:
+    assert bangla.split_sentences(f"{sentence} শেষ কথা।") == [sentence, "শেষ কথা।"]
+
+
+def test_heading_with_nothing_after_it_is_kept() -> None:
+    assert bangla.split_sentences("শেষ। ধারা ৬৬।") == ["শেষ।", "ধারা ৬৬।"]
+
+
+@pytest.mark.parametrize(
+    "abbreviation",
+    ["কি. মি.", "সে. মি.", "মি. মি.", "কি. গ্রা.", "খ্রি. পূ.", "বি. দ্র.", "কি. মি."],
+)
+@pytest.mark.parametrize("number", ["৫ ", "৫", "৩.৫", "("])
+def test_spaced_abbreviation_does_not_end_a_sentence(abbreviation: str, number: str) -> None:
+    text = f"এখানে {number}{abbreviation} আছে।"
+    assert bangla.split_sentences(f"{text} শেষ।") == [text, "শেষ।"]
+
+
+def test_half_of_a_spaced_abbreviation_still_splits() -> None:
+    assert bangla.split_sentences("এটা কি. তুমি কে?") == ["এটা কি.", "তুমি কে?"]
+
+
+def test_long_run_of_markers_is_fast() -> None:
+    # Takes hours if the heading pattern backtracks exponentially.
+    text = "(ক)" * 200 + " শেষ কথা।"
+    assert bangla.split_sentences(text) == [text]

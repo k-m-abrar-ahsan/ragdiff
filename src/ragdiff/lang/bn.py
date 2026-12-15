@@ -4,7 +4,7 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from enum import StrEnum
 
-from ragdiff.lang.sentences import DANDA_BOUNDARY, SentenceSplitter, load_abbreviations
+from ragdiff.lang.sentences import DANDA_BOUNDARY, SentenceSplitter, load_builtin_words
 
 
 class NormalizeStep(StrEnum):
@@ -71,8 +71,16 @@ class BanglaLanguage:
         # Bangla legal text mixes in English, so both lists apply.
         self._splitter = SentenceSplitter(
             DANDA_BOUNDARY,
-            [*load_abbreviations("bn"), *load_abbreviations("en"), *extra_abbreviations],
-            normalize_bangla,
+            abbreviations=[
+                *load_builtin_words("abbreviations", "bn"),
+                *load_builtin_words("abbreviations", "en"),
+                *extra_abbreviations,
+            ],
+            headings=[
+                *load_builtin_words("headings", "bn"),
+                *load_builtin_words("headings", "en"),
+            ],
+            normalize=normalize_bangla,
         )
 
     def normalize(self, text: str) -> str:

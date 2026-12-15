@@ -3,7 +3,7 @@
 import unicodedata
 from collections.abc import Iterable
 
-from ragdiff.lang.sentences import LATIN_BOUNDARY, SentenceSplitter, load_abbreviations
+from ragdiff.lang.sentences import LATIN_BOUNDARY, SentenceSplitter, load_builtin_words
 
 
 class GenericLanguage:
@@ -11,7 +11,10 @@ class GenericLanguage:
 
     def __init__(self, extra_abbreviations: Iterable[str] = ()) -> None:
         self._splitter = SentenceSplitter(
-            LATIN_BOUNDARY, [*load_abbreviations("en"), *extra_abbreviations], self.normalize
+            LATIN_BOUNDARY,
+            abbreviations=[*load_builtin_words("abbreviations", "en"), *extra_abbreviations],
+            headings=load_builtin_words("headings", "en"),
+            normalize=self.normalize,
         )
 
     def normalize(self, text: str) -> str:

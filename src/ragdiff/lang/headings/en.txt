@@ -1,0 +1,12 @@
+# Words that make a heading when followed only by a number or letter, e.g. "Section 66."
+# One per line. Matching ignores case, and a dot after the word is optional.
+Section
+Sec.
+Article
+Art.
+Clause
+Rule
+Chapter
+Schedule
+Step
+Q.

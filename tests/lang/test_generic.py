@@ -71,3 +71,47 @@ def test_marker_merges_with_the_following_sentence(marker: str) -> None:
 def test_extra_abbreviations_extend_the_builtin_ones() -> None:
     language = GenericLanguage(extra_abbreviations=["Prof."])
     assert language.split_sentences("Prof. Roy met Dr. Das.") == ["Prof. Roy met Dr. Das."]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Section 66.",
+        "SECTION 66.",
+        "Sec. 66.",
+        "Article 5.",
+        "Art. 5.",
+        "Clause (a).",
+        "Rule 3.1.",
+        "Chapter IV.",
+        "Schedule A.",
+        "Step 2.",
+        "Q5.",
+        "Q. 5.",
+        "Chapter 2. Section 66.",
+    ],
+)
+def test_heading_merges_with_the_following_sentence(heading: str) -> None:
+    text = f"Before. {heading} Return the book. After."
+    assert generic.split_sentences(text) == ["Before.", f"{heading} Return the book.", "After."]
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "This is covered by Section 66.",
+        "Section 66 applies.",
+        "Sections 66 and 67.",
+        "Section 66?",
+        "Rule one.",
+        "Step back.",
+    ],
+)
+def test_sentence_with_more_than_a_heading_stays_separate(sentence: str) -> None:
+    assert generic.split_sentences(f"{sentence} Next one.") == [sentence, "Next one."]
+
+
+@pytest.mark.parametrize("abbreviation", ["e. g.", "i. e.", "E. g."])
+def test_spaced_abbreviation_does_not_end_a_sentence(abbreviation: str) -> None:
+    text = f"Bring something, {abbreviation} a card."
+    assert generic.split_sentences(f"{text} Done.") == [text, "Done."]

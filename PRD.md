@@ -494,6 +494,11 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D34. Which lists apply:** the generic fallback uses the English list. Bangla uses both, since legal Bangla mixes in English.
 - **D35. Legal markers:** a "sentence" that is only a section or clause number (e.g. "৬৬।", "(ক)", "(১)", "3.") merges with the following sentence.
 
+- **D36. Standalone headings** merge with the following sentence, but only when the sentence is just keyword + number/letter + terminator ("ধারা ৬৬।", "Section 66.", "অধ্যায় ৩।"). "This is covered by Section 66." stays its own sentence. The keywords are general, not legal-only, and live in data files, `lang/headings/{bn,en}.txt`:
+  - ধারা, উপ-ধারা, অনুচ্ছেদ, অধ্যায়, বিধি, তফসিল, প্রশ্ন, ধাপ
+  - Section, Sec., Article, Art., Clause, Rule, Chapter, Schedule, Step, Q.
+- **D37. Spaced abbreviations** such as "কি. মি." are treated like "কি.মি.".
+
 ### 19.10 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
