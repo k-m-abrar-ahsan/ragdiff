@@ -479,6 +479,11 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
   `also_match` defaults to `[en]`; for `bn-latn` cases it defaults to `[bn, en]`.
 
-### 19.8 Still open
+### 19.8 Dataset rules (§6.1, §7)
+
+- **D30. An empty dataset** (no cases) is an error.
+- **D31. `--only-tags t1,t2`** keeps cases that have at least one of the tags (OR, not AND).
+
+### 19.9 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
