@@ -445,8 +445,40 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D25. Dependencies:** `types-PyYAML` is an approved dev dependency. `numpy` is added in M3, when first used.
 - **D26. CI** runs on Linux and Windows.
 
-### 19.7 Still open
+### 19.7 Config contract additions (§6.4, §8.3, §9.1)
 
-- Whether to extend the config contract with `target.headers` and with field mapping inside lists in `response_map` (§6.4).
-- Whether custom refusal patterns replace or extend the built-ins, and whether answers are also matched against English patterns (§6.4, §8.3, §9.1).
-- Real Bangla test strings (Road Transport Act PDF, model outputs) to be supplied by the owner (§9.1).
+- **D27. `target.headers`:** optional map of HTTP headers sent to the target. Values support `${ENV_VAR}` expansion.
+  - A referenced variable that is unset is a clear error (exit 2).
+  - Expanded header values are never written to `meta.json`, `responses.jsonl`, logs, or error messages. Only the unexpanded template may be stored.
+  - A test must prove the secret never reaches disk.
+
+  ```yaml
+  target:
+    headers:
+      Authorization: "Bearer ${RAG_API_KEY}"
+  ```
+
+- **D28. Mapping inside lists:** `response_map` gains optional `contexts_item` and `citations_item`, which map contract field names to the target's field names within each list item.
+
+  ```yaml
+  response_map:
+    contexts: data.sources
+    contexts_item: {id: doc_id, text: content}
+    citations: data.refs
+    citations_item: {chunk_id: doc_id, quote: excerpt}
+  ```
+
+- **D29. `refusal_patterns` is a mapping**, replacing the `builtin`-or-path string in §6.4:
+
+  ```yaml
+  refusal_patterns:
+    builtin: true          # false = only user patterns
+    extra: path/to/file    # optional, extends the built-ins
+    also_match: [en]       # extra languages checked besides the case's own
+  ```
+
+  `also_match` defaults to `[en]`; for `bn-latn` cases it defaults to `[bn, en]`.
+
+### 19.8 Still open
+
+- Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
