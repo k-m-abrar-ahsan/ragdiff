@@ -8,8 +8,8 @@ from ragdiff.dataset.schema import GoldenCase
 def check_retrieval(case: GoldenCase, response: TargetResponse, k: int) -> CheckResult:
     """Pass if any expected chunk is in the top `k` contexts.
 
-    Also reports recall@k and the reciprocal rank of the first expected chunk. The rank
-    covers every returned context, so it still moves when the chunk is just outside k.
+    Also reports recall@k and mrr@k, the reciprocal rank of the first expected chunk. Both
+    look only at the top k, so runs that return different numbers of chunks stay comparable.
     """
     name = f"hit@{k}"
     if not case.expected_chunk_ids:
@@ -39,6 +39,6 @@ def check_retrieval(case: GoldenCase, response: TargetResponse, k: int) -> Check
         detail=detail,
         metrics={
             f"recall@{k}": len(expected.intersection(retrieved[:k])) / len(expected),
-            "mrr": 1 / rank if rank else 0.0,
+            f"mrr@{k}": 1 / rank if rank and hit else 0.0,
         },
     )

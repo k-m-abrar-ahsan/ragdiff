@@ -210,7 +210,7 @@ All checks return `{"name", "status": pass|fail|skip, "score": float|null, "deta
 ### 8.1 Retrieval
 - `hit@k`: any expected chunk id appears in the top-k contexts.
 - `recall@k`: fraction of expected chunk ids in the top-k.
-- `mrr`: reciprocal rank of the first expected chunk.
+- `mrr@k`: reciprocal rank of the first expected chunk, or 0 if it is not in the top-k.
 - Status: pass if `hit@k` is true.
 
 ### 8.2 Citation
@@ -442,7 +442,7 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 ### 19.4 Checks and errors (§8, §16)
 
-- **D11. Retrieval:** `hit@k` is the only pass/fail retrieval check. `recall@k` and MRR are reported in its `metrics`.
+- **D11. Retrieval:** `hit@k` is the only pass/fail retrieval check. `recall@k` and `mrr@k` are reported in its `metrics`.
 - **D12. Missing vs empty `contexts`:** missing → `skip`; an empty list → `fail`.
 - **D13. Target errors in a run:** the case's checks stay `skip`, and the error count is shown prominently. `run` exits 2 only if every case errors.
 - **D14. Target errors in `compare` (M2):** a case that passed in base and errors in head counts as pass→fail.
@@ -551,6 +551,12 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D55. Accuracy test:** `tests/fixtures/refusal_labels.jsonl` (`text`, `lang`, `label`, `source`) holds labelled answers. The test requires accuracy ≥ 90% and zero true refusals classified as `answered`, and prints a confusion matrix on failure. When the owner's real data arrives, it is split into a tuning half and a held-out half, and accuracy is reported on the held-out half only.
 - **D56. From now on,** refusal rules change only to fix something that breaks those thresholds.
 
-### 19.14 Still open
+- **D57. Fallback-only matches are `partial` at most** (see D54): confirmed by the owner, accepting that some true refusals are ambiguous until the judge arrives in M3.
+
+### 19.14 Checks (§8)
+
+- **D58. `mrr@k`:** MRR is computed within the top k, like hit@k and recall@k. Over all returned chunks, runs that return different numbers of chunks would not be comparable.
+
+### 19.15 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

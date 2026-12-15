@@ -22,7 +22,7 @@ def response(*ids: str) -> TargetResponse:
         pytest.param(["a"], ["a", "b", "c"], PASS, 1.0, 1.0, id="first"),
         pytest.param(["a"], ["b", "a", "c"], PASS, 1.0, 1 / 2, id="second"),
         pytest.param(["a"], ["b", "c", "a"], PASS, 1.0, 1 / 3, id="last-inside-k"),
-        pytest.param(["a"], ["b", "c", "d", "a"], FAIL, 0.0, 1 / 4, id="just-outside-k"),
+        pytest.param(["a"], ["b", "c", "d", "a"], FAIL, 0.0, 0.0, id="just-outside-k"),
         pytest.param(["a"], ["b", "c"], FAIL, 0.0, 0.0, id="never-retrieved"),
         pytest.param(["a", "b"], ["b", "x", "y", "a"], PASS, 0.5, 1.0, id="some-expected"),
         pytest.param(["a", "b"], ["x", "b", "a"], PASS, 1.0, 1 / 2, id="all-expected"),
@@ -38,7 +38,7 @@ def test_hit_recall_and_mrr(
     assert result.name == "hit@3"
     assert result.status is status
     assert result.score == (1.0 if status is PASS else 0.0)
-    assert result.metrics == pytest.approx({"recall@3": recall, "mrr": mrr})
+    assert result.metrics == pytest.approx({"recall@3": recall, "mrr@3": mrr})
 
 
 def test_skips_without_expected_chunks() -> None:
@@ -77,5 +77,5 @@ def test_result_has_the_documented_shape() -> None:
         "status": "pass",
         "score": 1.0,
         "detail": "found a at rank 1",
-        "metrics": {"recall@5": 1.0, "mrr": 1.0},
+        "metrics": {"recall@5": 1.0, "mrr@5": 1.0},
     }
