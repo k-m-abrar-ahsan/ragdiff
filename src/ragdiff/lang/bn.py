@@ -1,5 +1,6 @@
 """Bangla text normalization and sentence splitting (PRD §9.1, D4-D6, D32)."""
 
+import re
 import unicodedata
 from collections.abc import Callable, Iterable
 from enum import StrEnum
@@ -60,6 +61,16 @@ def normalize_bangla(text: str, steps: Iterable[str] = tuple(NormalizeStep)) -> 
     return text
 
 
+def compile_pattern(pattern: str) -> re.Pattern[str]:
+    """Compile a regex to match text that went through `normalize_bangla`.
+
+    Letters get the same treatment as the text, but not the other steps: turning a danda
+    into "." would make it a wildcard (D8).
+    """
+    letter_steps = [NormalizeStep.ZERO_WIDTH, NormalizeStep.NFC, NormalizeStep.NUKTA]
+    return re.compile(normalize_bangla(pattern, letter_steps), re.IGNORECASE)
+
+
 class BanglaLanguage:
     """Bangla and Banglish text handling."""
 
@@ -69,8 +80,12 @@ class BanglaLanguage:
         *,
         builtin_abbreviations: bool = True,
         extra_abbreviations: Iterable[str] = (),
+        refusals: str = "bn",
     ) -> None:
         self._steps = tuple(steps)
+        self._refusal_patterns = [
+            compile_pattern(line) for line in load_builtin_words("patterns", refusals)
+        ]
         # Bangla legal text mixes in English, so both lists apply.
         builtin = (
             load_builtin_words("abbreviations", "bn") + load_builtin_words("abbreviations", "en")
@@ -94,3 +109,7 @@ class BanglaLanguage:
     def split_sentences(self, text: str) -> list[str]:
         """Split on `।`, `?`, `!` and `.`."""
         return self._splitter.split(text)
+
+    def refusal_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in Bangla or Banglish refusal patterns."""
+        return self._refusal_patterns

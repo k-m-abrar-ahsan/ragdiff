@@ -1,5 +1,6 @@
 """The interface every language implementation provides (PRD §9)."""
 
+import re
 from typing import Protocol
 
 
@@ -12,4 +13,8 @@ class Language(Protocol):
 
     def split_sentences(self, text: str) -> list[str]:
         """Split original (not normalized) text into sentences."""
+        ...
+
+    def refusal_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in patterns that mark an answer as a refusal."""
         ...

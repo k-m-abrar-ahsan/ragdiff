@@ -1,0 +1,7 @@
+# English refusal patterns: one regex per line, matched anywhere in the answer, ignoring case.
+\bnot (?:explicitly |specifically |directly |clearly )?(?:mentioned|specified|stated)\b
+\b(?:context|document|text|source|passage)s? (?:do|does)(?: not|n['’]t) (?:explicitly |specifically )?(?:mention|specify|state|say|contain|include|provide)\b
+\b(?:cannot|can not|can['’]t|could not|couldn['’]t|unable to) (?:find|locate|answer|determine)\b
+\b(?:I|we) (?:do not|don['’]t) (?:know\b|have (?:\w+ ){0,2}(?:information|data|details|context)\b)
+\b(?:no|not enough|insufficient) (?:relevant |specific |such )?information (?:about|on|regarding|is|was|available|in|to)\b
+\bI(?: am|['’]m) not sure\b

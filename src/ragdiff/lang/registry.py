@@ -29,5 +29,5 @@ class LanguageRegistry:
 
 
 def default_registry() -> LanguageRegistry:
-    """Return a registry with the built-in languages. `bn-latn` resolves to Bangla."""
-    return LanguageRegistry({"bn": BanglaLanguage()})
+    """Return a registry with the built-in languages."""
+    return LanguageRegistry({"bn": BanglaLanguage(), "bn-latn": BanglaLanguage(refusals="bn-latn")})

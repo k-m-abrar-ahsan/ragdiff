@@ -1,0 +1,7 @@
+# Banglish refusal patterns: one regex per line, matched anywhere in the answer, ignoring case.
+# Banglish has no standard spelling, so each pattern allows the common variants.
+\bullekh (?:kora )?(?:nei|nai|hoy ?ni)\b
+\b(?:tot?th?[yh]?o|tothya|uttor)(?:ti|ta)? (?:khu[nj]?je )?(?:pa[wo]a (?:jay ?ni|jai ?ni|jay na|jacche na)|pai ?ni|pacchi na|nei|nai)\b
+\bni(?:sh|s)?chit noi\b
+\bami (?:eta |shothik |sothik )?jani na\b
+\b(?:uttor dite|bolte) par(?:chi|bo) na\b
