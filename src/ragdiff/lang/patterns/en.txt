@@ -5,3 +5,6 @@
 \b(?:I|we) (?:do not|don['’]t) (?:know\b|have (?:\w+ ){0,2}(?:information|data|details|context)\b)
 \b(?:no|not enough|insufficient) (?:relevant |specific |such )?information (?:about|on|regarding|is|was|available|in|to)\b
 \bI(?: am|['’]m) not sure\b
+\bI(?: am|['’]m)? (?:unable to|cannot|can['’]t) (?:help|assist)\b
+\bnot (?:available|found|present|included) in (?:the|this|any) (?:\w+ )?(?:context|document|text|source|passage)s?\b
+\bno mention of\b

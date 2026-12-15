@@ -27,6 +27,9 @@ REFUSALS = {
         "There is no information about salaries.",
         "I'm not sure.",
         "I am unable to find the answer.",
+        "Sorry, I'm unable to help with that based on the documents.",
+        "The answer is not available in the given context.",
+        "There's no mention of salaries.",
     ],
     "bn": [
         "নথিতে এ বিষয়ে কিছু উল্লেখ নেই।",
@@ -38,6 +41,8 @@ REFUSALS = {
         "আমি জানি না।",
         "প্রশ্নটির উত্তর দেওয়া সম্ভব নয়।",
         "আমি এই প্রশ্নের উত্তর দিতে পারছি না।",
+        "এই বিষয়ে কিছু বলা নেই।",
+        "প্রদত্ত প্রসঙ্গে বেতনের কোনো উল্লেখ পাওয়া যায়নি।",
     ],
     "bn-latn": [
         "Ei proshner uttor nei.",
@@ -47,6 +52,7 @@ REFUSALS = {
         "Ami nishchit noi.",
         "Ami jani na.",
         "Ami uttor dite parchi na.",
+        "Ei tottho ta document e nai.",
     ],
 }
 
@@ -56,6 +62,7 @@ ANSWERS = {
         "No. You may not borrow more than 4 books.",
         "Members do not have to pay for this.",
         "Food is not provided at the library.",
+        "The book is not available in the evening.",
         "Find the form at the desk and mention your name.",
         "Ask at the information desk if you are not a member.",
     ],
@@ -64,6 +71,7 @@ ANSWERS = {
         "শুক্রবার পাঠাগার খোলা নেই।",
         "এই বই বাজারে পাওয়া যায় না।",
         "ফর্মে আপনার নাম উল্লেখ করুন।",
+        "বইটির গায়ে দাম লেখা নেই।",
         "আসন নিশ্চিত করতে ফোন করুন।",
         "তথ্য কেন্দ্র থেকে ফর্ম নিন।",
     ],
