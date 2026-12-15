@@ -3,16 +3,20 @@
 import unicodedata
 from collections.abc import Iterable
 
-from ragdiff.lang.sentences import LATIN_BOUNDARY, SentenceSplitter, load_builtin_words
+from ragdiff.lang.sentences import LATIN_BOUNDARY, SentenceSplitter
+from ragdiff.lang.wordlists import load_builtin_words
 
 
 class GenericLanguage:
     """NFC, whitespace cleanup and `.?!` sentence splitting with English abbreviations."""
 
-    def __init__(self, extra_abbreviations: Iterable[str] = ()) -> None:
+    def __init__(
+        self, *, builtin_abbreviations: bool = True, extra_abbreviations: Iterable[str] = ()
+    ) -> None:
+        builtin = load_builtin_words("abbreviations", "en") if builtin_abbreviations else []
         self._splitter = SentenceSplitter(
             LATIN_BOUNDARY,
-            abbreviations=[*load_builtin_words("abbreviations", "en"), *extra_abbreviations],
+            abbreviations=[*builtin, *extra_abbreviations],
             headings=load_builtin_words("headings", "en"),
             normalize=self.normalize,
         )

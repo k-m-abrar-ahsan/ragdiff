@@ -2,7 +2,6 @@
 
 import re
 from collections.abc import Callable, Iterable
-from importlib.resources import files
 
 _OPENERS = "\"'“‘(["
 _CLOSERS = "\"'”’)]"
@@ -20,18 +19,6 @@ _END = r"\s*[.।]"
 
 # Abbreviations that are also ordinary words, and so only count before a number.
 _NUMBER_ONLY = {"no."}
-
-
-def load_builtin_words(kind: str, name: str) -> list[str]:
-    """Read a built-in word list, such as `abbreviations/bn.txt` or `headings/en.txt`."""
-    resource = files("ragdiff.lang") / kind / f"{name}.txt"
-    return parse_words(resource.read_text(encoding="utf-8"))
-
-
-def parse_words(text: str) -> list[str]:
-    """Return one entry per line, skipping blank lines and # comments."""
-    lines = (line.strip() for line in text.splitlines())
-    return [line for line in lines if line and not line.startswith("#")]
 
 
 class SentenceSplitter:

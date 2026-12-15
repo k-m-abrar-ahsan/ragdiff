@@ -145,7 +145,9 @@ checks:
 languages:
   bn:
     normalize: [nfc, nukta, zero_width, digits, danda, whitespace]
-    sentence_split: "[।?!.]"
+    abbreviations:
+      builtin: true             # false = only user abbreviations
+      extra: path/to/file       # optional, one per line, extends the built-ins
     refusal_patterns: builtin   # or a path to a .txt file, one regex per line
 
 judge:
@@ -417,7 +419,7 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 - **D7. Quote language:** when normalizing citations, choose the normalizer by the script of the text, not only by the case's `lang` (an `en` or `bn-latn` case may cite Bangla chunks).
 - **D8. Refusal patterns and nukta:** patterns get the same nukta treatment as the text, but not the full normalizer (`।` → `.` would become a regex wildcard).
-- **D9. Sentence splitting** runs on the original text, not normalized text. Abbreviations are handled in code, not by the `sentence_split` regex.
+- **D9. Sentence splitting** runs on the original text, not normalized text. Abbreviations are handled in code, not by a config regex (see D39).
 - **D10. Fuzzy citations:** quotes longer than the chunk are penalised, because `partial_ratio` matches the shorter string inside the longer one. Match scores are stored as 0–1.
 
 ### 19.4 Checks and errors (§8, §16)
@@ -498,6 +500,8 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
   - ধারা, উপ-ধারা, অনুচ্ছেদ, অধ্যায়, বিধি, তফসিল, প্রশ্ন, ধাপ
   - Section, Sec., Article, Art., Clause, Rule, Chapter, Schedule, Step, Q.
 - **D37. Spaced abbreviations** such as "কি. মি." are treated like "কি.মি.".
+- **D38. `abbreviations` config key (§6.4):** `{builtin: true, extra: path}`. `builtin: false` uses only the user's list; `extra` is an optional file that extends the built-ins.
+- **D39. `sentence_split` is removed** from the config (§6.4). Splitting rules live in code.
 
 ### 19.10 Still open
 
