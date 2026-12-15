@@ -1,6 +1,6 @@
 """Synthetic tests for the Bangla normalizer.
 
-Real strings from the owner will be added from tests/fixtures/bn_real.txt (PRD §19.9).
+Real strings from the owner will be added from tests/fixtures/bn_real.txt (see PRD §19).
 Invisible and look-alike characters are written as escapes so the inputs are unambiguous.
 """
 
@@ -27,6 +27,14 @@ JOINERS = [
 ]
 
 
+INVISIBLE = [
+    pytest.param("\u200b", id="zero-width-space"),
+    pytest.param("\u00ad", id="soft-hyphen"),
+    pytest.param("\u2060", id="word-joiner"),
+    pytest.param("\ufeff", id="mid-text-bom"),
+]
+
+
 # Each step alone
 
 
@@ -48,6 +56,15 @@ JOINERS = [
 )
 def test_single_step(step: str, text: str, expected: str) -> None:
     assert normalize_bangla(text, [step]) == expected
+
+
+@pytest.mark.parametrize("char", INVISIBLE)
+def test_zero_width_step_removes_invisible_characters(char: str) -> None:
+    assert normalize_bangla(f"{char}ক{char}খ{char}", ["zero_width"]) == "কখ"
+
+
+def test_whitespace_step_maps_nbsp_to_a_space() -> None:
+    assert normalize_bangla("৫০\u00a0টাকা", ["whitespace"]) == "৫০ টাকা"
 
 
 # Toggling
@@ -119,7 +136,7 @@ def test_same_word_typed_differently_matches() -> None:
 # Idempotence (D6)
 
 
-@pytest.mark.parametrize("joiner", JOINERS)
+@pytest.mark.parametrize("joiner", JOINERS + INVISIBLE)
 @pytest.mark.parametrize(("precomposed", "decomposed"), LETTERS)
 def test_precomposed_input_is_stable(precomposed: str, decomposed: str, joiner: str) -> None:
     once = normalize_bangla(f"ক{precomposed}{joiner}া")
@@ -127,7 +144,7 @@ def test_precomposed_input_is_stable(precomposed: str, decomposed: str, joiner: 
     assert normalize_bangla(once) == once
 
 
-@pytest.mark.parametrize("joiner", JOINERS)
+@pytest.mark.parametrize("joiner", JOINERS + INVISIBLE)
 @pytest.mark.parametrize(("precomposed", "decomposed"), LETTERS)
 def test_decomposed_input_is_stable(precomposed: str, decomposed: str, joiner: str) -> None:
     base, nukta = decomposed
@@ -136,14 +153,14 @@ def test_decomposed_input_is_stable(precomposed: str, decomposed: str, joiner: s
     assert normalize_bangla(once) == once
 
 
-@pytest.mark.parametrize("joiner", JOINERS)
+@pytest.mark.parametrize("joiner", JOINERS + INVISIBLE)
 def test_split_vowel_sign_is_stable(joiner: str) -> None:
     once = normalize_bangla(f"কে{joiner}া")
     assert once == "কো"
     assert normalize_bangla(once) == once
 
 
-ALPHABET = ["ড", RRA, NUKTA, "্", "ে", "া", ZWNJ, ZWJ, "০", "।", " "]
+ALPHABET = ["ড", RRA, NUKTA, "্", "ে", "া", ZWNJ, ZWJ, "\u200b", "\u00ad", "\u00a0", "০", "।", " "]
 
 
 def test_idempotent_for_every_short_combination() -> None:

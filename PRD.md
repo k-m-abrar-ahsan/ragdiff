@@ -484,6 +484,10 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D30. An empty dataset** (no cases) is an error.
 - **D31. `--only-tags t1,t2`** keeps cases that have at least one of the tags (OR, not AND).
 
-### 19.9 Still open
+### 19.9 Language layer (§9)
+
+- **D32. Invisible characters (extends §9.1 steps 3 and 6):** the `zero_width` step (name unchanged) removes U+200C, U+200D, U+200B, U+00AD, U+2060 and U+FEFF. The `whitespace` step maps U+00A0 (NBSP) to a normal space.
+
+### 19.10 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
