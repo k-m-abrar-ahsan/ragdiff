@@ -128,10 +128,15 @@ target:
   url: http://localhost:8000/ask
   method: POST
   body: {"question": "{question}"}
+  headers:                  # optional; ${NAME} is read from the environment
+    Authorization: "Bearer ${RAG_API_KEY}"
   timeout_s: 60
   response_map:             # optional; dotted paths into the target's JSON
     answer: data.answer
     contexts: data.sources
+    contexts_item: {id: doc_id, text: content}
+    citations: data.refs
+    citations_item: {chunk_id: doc_id, quote: excerpt}
   # for type: python
   # callable: mypkg.rag:answer   # fn(question: str, lang: str) -> dict (contract 6.2)
 
@@ -144,16 +149,22 @@ checks:
 
 languages:
   bn:
-    normalize: [nfc, nukta, zero_width, digits, danda, whitespace]
+    normalize: [zero_width, nfc, nukta, digits, danda, whitespace]
     abbreviations:
       builtin: true             # false = only user abbreviations
       extra: path/to/file       # optional, one per line, extends the built-ins
-    refusal_patterns: builtin   # or a path to a .txt file, one regex per line
+    refusal_patterns:
+      builtin: true             # false = only user patterns
+      extra: path/to/file       # optional, one regex per line, extends the built-ins
+      also_match: [en]          # extra languages checked besides the case's own
+    boilerplate:
+      builtin: true             # false = only user patterns
+      extra: path/to/file       # optional, one regex per line, extends the built-ins
 
 judge:
   enabled: true
   endpoint: http://localhost:11434/v1
-  api_key_env: null
+  api_key: null             # or "${JUDGE_API_KEY}", expanded like target.headers
   model: qwen2.5:7b
   prompt_lang: en           # en | native | translate_first
   repeats: 3
@@ -517,6 +528,14 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D42. Ambiguous partials:** a `must_refuse` case with a `partial` answer is `skip`, with detail "partial refusal, ambiguous". The judge decides it in M3. Reports must count these separately.
 - **D43. Visibility:** the classification is stored in the refusal check's `detail` for every case.
 
-### 19.11 Still open
+### 19.11 Config (§6.4)
+
+- **D44. `judge.api_key`** replaces `judge.api_key_env`. It uses the same `${VAR}` expansion and secret protection as `target.headers` (D27).
+- **D45. File paths** in the config are relative to the config file, not the working directory.
+- **D46. No `judge` section** means the judge is off.
+- **D47. `normalize`** on a language other than Bangla is an error, since it would have no effect.
+- **D48. Unset environment variables** fail when a run starts, not when the config is loaded, so commands such as `show` work without the secrets.
+
+### 19.12 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

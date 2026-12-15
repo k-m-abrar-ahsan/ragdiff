@@ -1,0 +1,84 @@
+# ragdiff configuration. Copy to ragdiff.yaml and edit.
+# Only `dataset` and `target` are required. Other values shown are the defaults unless
+# marked "example". File paths are relative to this file. Unknown keys are errors.
+
+dataset: datasets/golden.jsonl
+default_lang: en                # for cases without a `lang`
+
+# The RAG system under test.
+target:
+  type: http                    # http | python
+  url: http://localhost:8000/ask
+  method: POST                  # GET | POST
+  timeout_s: 60
+  body:                         # {question} and {lang} are filled in for each case
+    question: "{question}"
+
+  # Example: headers. ${NAME} is read from the environment, so keep secrets there.
+  # Expanded values are never stored or printed.
+  # headers:
+  #   Authorization: "Bearer ${RAG_API_KEY}"
+
+  # Example: where to find each field, if your RAG's JSON isn't already
+  # {answer, contexts: [{id, text}], citations: [{chunk_id, quote}]}. Dotted paths.
+  # response_map:
+  #   answer: data.answer
+  #   contexts: data.sources
+  #   contexts_item: {id: doc_id, text: content}
+  #   citations: data.refs
+  #   citations_item: {chunk_id: doc_id, quote: excerpt}
+
+# Example: call a Python function instead.
+# target:
+#   type: python
+#   callable: mypkg.rag:answer  # fn(question: str, lang: str) -> dict
+
+concurrency: 4                  # cases sent to the target at once
+
+# Checks that need no LLM.
+checks:
+  retrieval: {k: 5}             # an expected chunk must be in the top k
+  citation:
+    method: fuzzy               # fuzzy | exact
+    threshold: 90               # 0-100, fuzzy only
+  refusal:
+    judge_fallback: true        # ask the judge about unclear answers (needs the judge)
+
+# Per-language settings, all optional. Built in: bn, bn-latn; others use English rules.
+languages:
+  bn:
+    # Steps used when matching text, Bangla only. They always run in this order.
+    normalize: [zero_width, nfc, nukta, digits, danda, whitespace]
+    # Each list below takes the same two keys:
+    #   builtin: false    use only your own file
+    #   extra: FILE       add your own, one per line, # for comments
+    abbreviations:              # words whose dot doesn't end a sentence
+      builtin: true
+      # extra: lang/bn-abbreviations.txt
+    refusal_patterns:           # regexes that mean "I can't answer"
+      builtin: true
+      # extra: lang/bn-refusals.txt
+      also_match: [en]          # languages also checked; bn-latn defaults to [bn, en]
+    boilerplate:                # regexes for openers and closers to ignore
+      builtin: true
+      # extra: lang/bn-boilerplate.txt
+
+# LLM judge. Not available yet: runs warn and continue without it.
+# Delete this section to run without a judge.
+# Needs a local model, e.g.: ollama pull qwen2.5:7b
+judge:
+  enabled: true
+  endpoint: http://localhost:11434/v1   # any OpenAI-compatible server
+  api_key: null                 # if needed: "${JUDGE_API_KEY}", protected like headers
+  model: qwen2.5:7b
+  prompt_lang: en               # en | native | translate_first
+  repeats: 3                    # runs per case, to measure judge noise
+  temperature: 0.0
+  metrics: [faithfulness, answer_correctness]
+
+# Comparing two runs. Not available yet.
+compare:
+  alpha: 0.05
+  bootstrap_resamples: 10000
+  seed: 42
+  strict: false                 # true: any newly failing check fails CI
