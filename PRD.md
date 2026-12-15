@@ -488,6 +488,12 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 - **D32. Invisible characters (extends §9.1 steps 3 and 6):** the `zero_width` step (name unchanged) removes U+200C, U+200D, U+200B, U+00AD, U+2060 and U+FEFF. The `whitespace` step maps U+00A0 (NBSP) to a normal space.
 
+- **D33. Abbreviations** never end a sentence. The lists live in data files, `lang/abbreviations/{bn,en}.txt`, so they can be extended.
+  - Bangla: ডা., মো., মোছা., ড., অধ্যা., মি., কি.মি., সে.মি., মি.মি., কি.গ্রা., লি., খ্রি., খ্রি.পূ., পৃ., বি.দ্র., নং.
+  - English: Dr., Mr., Mrs., Ms., No., Sec., Art., Govt., e.g., i.e., etc., vs.
+- **D34. Which lists apply:** the generic fallback uses the English list. Bangla uses both, since legal Bangla mixes in English.
+- **D35. Legal markers:** a "sentence" that is only a section or clause number (e.g. "৬৬।", "(ক)", "(১)", "3.") merges with the following sentence.
+
 ### 19.10 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

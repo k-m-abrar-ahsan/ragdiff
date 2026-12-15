@@ -1,0 +1,17 @@
+# Bangla abbreviations that don't end a sentence. One per line, including the final dot.
+ডা.
+মো.
+মোছা.
+ড.
+অধ্যা.
+মি.
+কি.মি.
+সে.মি.
+মি.মি.
+কি.গ্রা.
+লি.
+খ্রি.
+খ্রি.পূ.
+পৃ.
+বি.দ্র.
+নং.

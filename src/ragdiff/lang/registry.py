@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from ragdiff.lang.base import Language
+from ragdiff.lang.bn import BanglaLanguage
 from ragdiff.lang.generic import GenericLanguage
 
 
@@ -25,3 +26,8 @@ class LanguageRegistry:
                 return language
             parts.pop()
         return self._fallback
+
+
+def default_registry() -> LanguageRegistry:
+    """Return a registry with the built-in languages. `bn-latn` resolves to Bangla."""
+    return LanguageRegistry({"bn": BanglaLanguage()})

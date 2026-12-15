@@ -1,15 +1,18 @@
 """Fallback for languages without their own implementation."""
 
-import re
 import unicodedata
+from collections.abc import Iterable
 
-# A sentence ends at a run of terminators, plus any closing quotes or brackets,
-# followed by whitespace or the end of the text. So "3.5" and "example.com" stay whole.
-_SENTENCE = re.compile(r"""\S.*?(?:[.?!]+["'”’)\]]*(?=\s|$)|$)""", re.DOTALL)
+from ragdiff.lang.sentences import LATIN_BOUNDARY, SentenceSplitter, load_abbreviations
 
 
 class GenericLanguage:
-    """NFC, whitespace cleanup and `.?!` sentence splitting."""
+    """NFC, whitespace cleanup and `.?!` sentence splitting with English abbreviations."""
+
+    def __init__(self, extra_abbreviations: Iterable[str] = ()) -> None:
+        self._splitter = SentenceSplitter(
+            LATIN_BOUNDARY, [*load_abbreviations("en"), *extra_abbreviations], self.normalize
+        )
 
     def normalize(self, text: str) -> str:
         """Apply Unicode NFC, collapse whitespace and strip."""
@@ -17,4 +20,4 @@ class GenericLanguage:
 
     def split_sentences(self, text: str) -> list[str]:
         """Split on `.`, `?` and `!` where they end a word."""
-        return _SENTENCE.findall(text.rstrip())
+        return self._splitter.split(text)

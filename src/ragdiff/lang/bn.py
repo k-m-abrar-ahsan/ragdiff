@@ -1,8 +1,10 @@
-"""Bangla text normalization (PRD §9.1, D4-D6, D32)."""
+"""Bangla text normalization and sentence splitting (PRD §9.1, D4-D6, D32)."""
 
 import unicodedata
 from collections.abc import Callable, Iterable
 from enum import StrEnum
+
+from ragdiff.lang.sentences import DANDA_BOUNDARY, SentenceSplitter, load_abbreviations
 
 
 class NormalizeStep(StrEnum):
@@ -55,3 +57,28 @@ def normalize_bangla(text: str, steps: Iterable[str] = tuple(NormalizeStep)) -> 
         if step in enabled:
             text = _STEPS[step](text)
     return text
+
+
+class BanglaLanguage:
+    """Bangla and Banglish text handling."""
+
+    def __init__(
+        self,
+        steps: Iterable[str] = tuple(NormalizeStep),
+        extra_abbreviations: Iterable[str] = (),
+    ) -> None:
+        self._steps = tuple(steps)
+        # Bangla legal text mixes in English, so both lists apply.
+        self._splitter = SentenceSplitter(
+            DANDA_BOUNDARY,
+            [*load_abbreviations("bn"), *load_abbreviations("en"), *extra_abbreviations],
+            normalize_bangla,
+        )
+
+    def normalize(self, text: str) -> str:
+        """Run the enabled normalizer steps."""
+        return normalize_bangla(text, self._steps)
+
+    def split_sentences(self, text: str) -> list[str]:
+        """Split on `।`, `?`, `!` and `.`."""
+        return self._splitter.split(text)

@@ -1,0 +1,14 @@
+# English abbreviations that don't end a sentence. One per line, including the final dot.
+# "No." only counts before a number, so the answer "No. You may not." still splits.
+Dr.
+Mr.
+Mrs.
+Ms.
+No.
+Sec.
+Art.
+Govt.
+e.g.
+i.e.
+etc.
+vs.

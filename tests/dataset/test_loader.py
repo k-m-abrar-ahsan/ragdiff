@@ -57,8 +57,8 @@ def test_hash_ignores_bom_and_crlf_but_not_content(dataset_file: Path) -> None:
 
 
 def test_unicode_line_separator_inside_a_string(dataset_file: Path) -> None:
-    dataset_file.write_bytes(line(expected_answer="one two").encode())
-    assert load_dataset(dataset_file).cases[0].expected_answer == "one two"
+    dataset_file.write_bytes(line(expected_answer="one\u2028two").encode())
+    assert load_dataset(dataset_file).cases[0].expected_answer == "one\u2028two"
 
 
 def test_every_bad_line_is_reported(dataset_file: Path) -> None:
