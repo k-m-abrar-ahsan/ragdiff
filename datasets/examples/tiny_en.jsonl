@@ -1,0 +1,4 @@
+{"id": "jonaki-001", "question": "How long can I keep a book borrowed from Jonaki Library?", "expected_answer": "You can keep a book for 14 days.", "expected_chunk_ids": ["borrowing"], "tags": ["fictional", "borrowing"]}
+{"id": "jonaki-002", "question": "What is the late fee at Jonaki Library?", "expected_answer": "The late fee is 3 taka per book per day.", "expected_chunk_ids": ["late-fee"], "tags": ["fictional", "fees"]}
+{"id": "jonaki-003", "question": "What is the head librarian's salary at Jonaki Library?", "type": "unanswerable", "tags": ["fictional", "staff"]}
+{"id": "jonaki-004", "question": "What time does Jonaki Library open on Fridays?", "type": "trick", "expected_answer": "Jonaki Library is closed on Fridays. It opens at 10 am on other days.", "expected_chunk_ids": ["opening-hours"], "tags": ["fictional", "hours"]}
