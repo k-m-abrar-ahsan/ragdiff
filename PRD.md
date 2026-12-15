@@ -226,7 +226,7 @@ For each citation:
 2. Split each remaining sentence into clauses at words such as "but" or "তবে" and at ";" (D49), and ignore lead-ins such as "I searched the documents" (D51). Match each clause against the language's refusal patterns and classify the answer:
    - every clause refuses → `refused`
    - no clause refuses → `answered`
-   - a mix → `partial`
+   - a mix, or a refusal found only by the broad fallback (D54) → `partial`
 3. Outcomes:
 
    | | `refused` | `answered` | `partial` |
@@ -545,6 +545,12 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D52. Leading "although", "though", যদিও, jodio:** the sentence is also split at its first comma.
 - **D53. `১।` is a list marker** too. A number, with any marker, is not a list item when the line before ends in a heading word (D36), so a PDF line break inside "ধারা ৬৬।" is not mistaken for a list.
 
-### 19.13 Still open
+### 19.13 Refusal accuracy (§8.3)
+
+- **D54. Broad fallback:** reading a refusal as `answered` is the worst error. A clause with a negation and a word for the source material (information, document, context, details, scope, তথ্য, নথি, উত্তর, বিষয়ে, uttor, tottho, …) counts as a possible refusal when no stricter pattern matched. On its own it makes the answer `partial`, never `refused`, because real answers such as "You do not need any documents" match too; `refused` needs at least one strict match. The lists live in `lang/negations/` and `lang/topics/` and follow `refusal_patterns.builtin`.
+- **D55. Accuracy test:** `tests/fixtures/refusal_labels.jsonl` (`text`, `lang`, `label`, `source`) holds labelled answers. The test requires accuracy ≥ 90% and zero true refusals classified as `answered`, and prints a confusion matrix on failure. When the owner's real data arrives, it is split into a tuning half and a held-out half, and accuracy is reported on the held-out half only.
+- **D56. From now on,** refusal rules change only to fix something that breaks those thresholds.
+
+### 19.14 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

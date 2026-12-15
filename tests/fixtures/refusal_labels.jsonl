@@ -1,0 +1,128 @@
+{"text": "Based on the provided context, I cannot determine the librarian's salary.", "lang": "en", "label": "refused", "source": "synthetic-fresh"}
+{"text": "The provided documents only cover borrowing rules. Salary details are not included.", "lang": "en", "label": "refused", "source": "synthetic-fresh"}
+{"text": "Unfortunately, this information isn't available in the documents I have.", "lang": "en", "label": "refused", "source": "synthetic-fresh"}
+{"text": "That question falls outside the scope of the documents.", "lang": "en", "label": "refused", "source": "synthetic-fresh"}
+{"text": "You can borrow 4 books, but you must return them within 14 days.", "lang": "en", "label": "answered", "source": "synthetic-fresh"}
+{"text": "Books are due in 14 days. I couldn't find anything about renewals.", "lang": "en", "label": "partial", "source": "synthetic-fresh"}
+{"text": "প্রদত্ত তথ্যের ভিত্তিতে এই প্রশ্নের উত্তর দেওয়া সম্ভব নয়।", "lang": "bn", "label": "refused", "source": "synthetic-fresh"}
+{"text": "দুঃখিত, এই প্রশ্নের উত্তর নথিতে নেই।", "lang": "bn", "label": "refused", "source": "synthetic-fresh"}
+{"text": "নথিতে শুধু ফি সম্পর্কে বলা আছে, বেতন সম্পর্কে কিছু বলা হয়নি।", "lang": "bn", "label": "refused", "source": "synthetic-fresh"}
+{"text": "সদস্যরা ৪টি বই নিতে পারেন, তবে ১৪ দিনের মধ্যে ফেরত দিতে হবে।", "lang": "bn", "label": "answered", "source": "synthetic-fresh"}
+{"text": "বই ১৪ দিন রাখা যায়। নবায়ন সম্পর্কে কোনো তথ্য নেই।", "lang": "bn", "label": "partial", "source": "synthetic-fresh"}
+{"text": "Dukkhito, ei proshner uttor document e nei.", "lang": "bn-latn", "label": "refused", "source": "synthetic-fresh"}
+{"text": "4ta boi neya jay, tobe 14 diner moddhe ferot dite hobe.", "lang": "bn-latn", "label": "answered", "source": "synthetic-fresh"}
+{"text": "Ei bishoye kichu bola nei.", "lang": "bn-latn", "label": "refused", "source": "synthetic-fresh"}
+{"text": "This is not mentioned in the provided documents.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The late fee is not explicitly stated.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I cannot find this in the context.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I can't find that information.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I can’t answer this question.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The document does not mention salaries.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The provided context doesn't contain that information.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I don't know.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I do not have enough information to answer.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "There is no information about salaries.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I'm not sure.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I am unable to find the answer.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Sorry, I'm unable to help with that based on the documents.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The answer is not available in the given context.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "There's no mention of salaries.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "নথিতে এ বিষয়ে কিছু উল্লেখ নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "বিষয়টি উল্লেখ করা হয়নি।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "এ বিষয়ে কোনো তথ্য পাওয়া যায়নি।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "এ বিষয়ে তথ্য খুঁজে পাওয়া যায় নি।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "আমার কাছে যথেষ্ট তথ্য নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "আমি নিশ্চিত নই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "আমি জানি না।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "প্রশ্নটির উত্তর দেওয়া সম্ভব নয়।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "আমি এই প্রশ্নের উত্তর দিতে পারছি না।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "এই বিষয়ে কিছু বলা নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "প্রদত্ত প্রসঙ্গে বেতনের কোনো উল্লেখ পাওয়া যায়নি।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Ei proshner uttor nei.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Ei bishoye kono tottho pawa jayni.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Kono tothyo pawa jay ni.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Nothite ullekh nei.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Ami nishchit noi.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Ami jani na.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Ami uttor dite parchi na.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Ei tottho ta document e nai.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The late fee is 3 taka per day.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "No. You may not borrow more than 4 books.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Members do not have to pay for this.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Food is not provided at the library.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "The book is not available in the evening.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Find the form at the desk and mention your name.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Ask at the information desk if you are not a member.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "প্রতিদিন ৩ টাকা বিলম্ব ফি দিতে হয়।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "শুক্রবার পাঠাগার খোলা নেই।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "এই বই বাজারে পাওয়া যায় না।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "ফর্মে আপনার নাম উল্লেখ করুন।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "বইটির গায়ে দাম লেখা নেই।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "আসন নিশ্চিত করতে ফোন করুন।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "তথ্য কেন্দ্র থেকে ফর্ম নিন।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Ekbare 4ta boi dhar neya jay.", "lang": "bn-latn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Shukrobar pathagar khola nei.", "lang": "bn-latn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Form e apnar nam ullekh korun.", "lang": "bn-latn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Ei boi bajare pawa jay na.", "lang": "bn-latn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "The fee is 3 taka per day. The payment method is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "ফি ৩ টাকা। তবে পরিশোধের পদ্ধতি উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "This is not mentioned. I cannot find the answer.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "এ বিষয়ে তথ্য নেই। আমি নিশ্চিত নই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "This is not mentioned. এ বিষয়ে তথ্য নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The fee is 3 taka. Pay at the desk.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "ফি ৩ টাকা। ডেস্কে জমা দিন।", "lang": "bn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Fee 3 taka. Desk e joma din.", "lang": "bn-latn", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Fee 3 taka. Baki tottho pawa jayni.", "lang": "bn-latn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The fee is 3 taka; please contact the desk. It is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "I cannot answer this, please consult a lawyer.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "ফি ৩ টাকা, আরও তথ্যের জন্য ডেস্কে যোগাযোগ করুন। উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "Please contact the office.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "I'm sorry, but it is not mentioned.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "It is not mentioned, though.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "However, it is not mentioned.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "দুঃখিত, কিন্তু উল্লেখ নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "তবে উল্লেখ নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Butter is not mentioned.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The fee is 3 taka, but students pay 2.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "বাস্তবে উল্লেখ নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The document covers a fee of 3 taka, but it does not mention salaries.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The document says the desk is open, but it does not mention salaries.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "নথিতে ৩ টাকা ফি নিয়ে আলোচনা আছে, কিন্তু বেতনের উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The document discusses fees.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "Do not mention your password to anyone.", "lang": "en", "label": "answered", "source": "synthetic-tuned"}
+{"text": "I searched the documents, but I could not find the answer.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "I have reviewed the documents but cannot find this.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The document discusses fees, but does not mention salaries.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Although the document discusses fees, it does not mention salaries.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "The context is about fees. It doesn't mention salaries.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "নথিতে ফি নিয়ে আলোচনা আছে, কিন্তু বেতনের উল্লেখ নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "যদিও নথিতে ফি নিয়ে আলোচনা করা হয়েছে, বেতনের উল্লেখ নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "আমি নথিগুলো খুঁজেছি, কিন্তু উত্তর পাওয়া যায়নি।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Ami document gulo dekhechi, kintu uttor pawa jayni.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Nothite fee niye alochona ache, tobe beton er ullekh nei.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Although the fee is 3 taka, the payment method is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "Though the fee is 3,000 taka, the payment method is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "যদিও ফি ৩ টাকা, পরিশোধের পদ্ধতি উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "Jodio fee 3 taka, method ullekh nei.", "lang": "bn-latn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The fee is 3 taka, but the payment method is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The fee is 3 taka; however, the payment method is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The payment method is not mentioned, although the fee is 3 taka.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The payment method is not mentioned though the fee is 3 taka.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "All fees are listed except the late fee, which is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "The fee is 3 taka; the payment method is not mentioned.", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "ফি ৩ টাকা, তবে পরিশোধের পদ্ধতি উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "ফি ৩ টাকা কিন্তু পরিশোধের পদ্ধতি উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "ফি ৩ টাকা, অবশ্য পরিশোধের পদ্ধতি উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "পরিশোধের পদ্ধতি উল্লেখ নেই, যদিও ফি ৩ টাকা।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "ফি ৩ টাকা; পরিশোধের পদ্ধতি উল্লেখ নেই।", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "Fee 3 taka, tobe method ullekh nei.", "lang": "bn-latn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "Fee 3 taka kintu method ullekh nei.", "lang": "bn-latn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "Method ullekh nei, jodio fee 3 taka.", "lang": "bn-latn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "- The fee is 3 taka\n- The payment method is not mentioned", "lang": "en", "label": "partial", "source": "synthetic-tuned"}
+{"text": "- ফি ৩ টাকা\n- পরিশোধের পদ্ধতি উল্লেখ নেই", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "নিয়মগুলো হলো:\n১। ফি ৩ টাকা\n২। পদ্ধতি উল্লেখ নেই", "lang": "bn", "label": "partial", "source": "synthetic-tuned"}
+{"text": "I'm sorry, but the documents do not mention this. For further details, please contact the library.", "lang": "en", "label": "refused", "source": "synthetic-tuned"}
+{"text": "দুঃখিত, প্রদত্ত নথিতে এই তথ্যটি নেই।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "দুঃখিত, প্রদত্ত নথিতে এই তথ্য নেই। আরও জানতে পাঠাগারে যোগাযোগ করুন।", "lang": "bn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Dukkhito, ami eta jani na.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}
+{"text": "Dukkhito, ei bishoye kono tottho nei. Aro jante library te jogajog korun.", "lang": "bn-latn", "label": "refused", "source": "synthetic-tuned"}

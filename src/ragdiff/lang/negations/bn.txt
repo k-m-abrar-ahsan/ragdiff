@@ -1,0 +1,7 @@
+# Broad fallback for refusals, part 1 of 2: negations. One regex per line.
+# A clause with a negation and a word from topics/ counts as a refusal when no pattern in
+# patterns/ matched. Missing a refusal is worse than calling an answer partial.
+# Not \b, which also matches inside Bangla words: a negation must be a whole word, and a topic
+# must start one, since endings vary (নথি, নথিতে, নথিটি).
+(?<![^\s,.;:()-])(?:নেই|না|নয়)(?![^\s,.;:()-])
+পাওয়া যায়নি

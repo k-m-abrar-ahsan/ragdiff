@@ -1,0 +1,5 @@
+# Broad fallback for refusals, part 2 of 2: words for the source material. One regex per line.
+# See negations/ for how they are used.
+# Not \b, which also matches inside Bangla words: a negation must be a whole word, and a topic
+# must start one, since endings vary (নথি, নথিতে, নথিটি).
+(?<![^\s,.;:()-])(?:তথ্য|নথি|উত্তর|বিষয়ে)

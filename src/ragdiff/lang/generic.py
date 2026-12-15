@@ -25,6 +25,12 @@ class GenericLanguage:
         self._leadin_patterns = [
             compile_pattern(line) for line in load_builtin_words("leadins", "en")
         ]
+        self._negation_patterns = [
+            compile_pattern(line) for line in load_builtin_words("negations", "en")
+        ]
+        self._topic_patterns = [
+            compile_pattern(line) for line in load_builtin_words("topics", "en")
+        ]
         self._clause_words = load_builtin_words("clauses", "en")
         self._splitter = SentenceSplitter(
             LATIN_BOUNDARY,
@@ -52,6 +58,14 @@ class GenericLanguage:
     def leadin_patterns(self) -> list[re.Pattern[str]]:
         """Return the built-in English lead-ins."""
         return self._leadin_patterns
+
+    def negation_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in English negations."""
+        return self._negation_patterns
+
+    def topic_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in English words for the source material."""
+        return self._topic_patterns
 
     def clause_words(self) -> list[str]:
         """Return the built-in English clause words."""

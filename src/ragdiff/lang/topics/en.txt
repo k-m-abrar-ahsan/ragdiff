@@ -1,0 +1,3 @@
+# Broad fallback for refusals, part 2 of 2: words for the source material. One regex per line.
+# See negations/ for how they are used.
+\b(?:information|documents?|contexts?|details?|scope)\b

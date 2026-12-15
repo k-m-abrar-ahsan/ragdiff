@@ -220,3 +220,33 @@ def test_turning_off_builtin_boilerplate_turns_off_lead_ins() -> None:
     source = PatternSource(builtin=False)
     classifier = RefusalClassifier.build(registry, "en", boilerplate=source)
     assert classifier.classify(text) is PARTIAL
+
+
+@pytest.mark.parametrize(
+    ("lang", "text", "expected"),
+    [
+        # Caught only by the broad fallback: never "answered", but not certain either.
+        ("en", "That question falls outside the scope of the documents.", PARTIAL),
+        ("en", "Salary details are not included.", PARTIAL),
+        ("bn", "এই প্রশ্নের উত্তর নথিতে নেই।", PARTIAL),
+        ("bn-latn", "Ei bishoye kichu bola nei.", PARTIAL),
+        # With a strict match elsewhere, it supports the refusal.
+        ("en", "I don't know. Salary details are not included.", REFUSED),
+        # A real answer that looks similar must not become a refusal.
+        ("en", "You do not need to bring any documents.", PARTIAL),
+        ("bn", "সদস্য হতে কোনো নথি লাগে না।", PARTIAL),
+        # A negation or a topic word alone is not enough.
+        ("en", "You may not borrow more than 4 books.", ANSWERED),
+        ("en", "Bring your documents to the desk.", ANSWERED),
+        ("bn", "শুক্রবার পাঠাগার খোলা নেই।", ANSWERED),
+        ("bn", "ডেস্কে নথি জমা দিন।", ANSWERED),
+    ],
+)
+def test_broad_fallback_leans_towards_partial(lang: str, text: str, expected: AnswerKind) -> None:
+    assert classify(lang, text) is expected
+
+
+def test_turning_off_builtin_refusals_turns_off_the_fallback() -> None:
+    source = PatternSource(builtin=False)
+    classifier = RefusalClassifier.build(registry, "en", refusals=source)
+    assert classifier.classify("Salary details are not included.") is ANSWERED

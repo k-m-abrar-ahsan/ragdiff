@@ -1,4 +1,4 @@
-"""Classify answers as refused, answered or partial (PRD §8.3, D8, D29, D40-D43, D49, D51-D52)."""
+"""Classify answers as refused, answered or partial (PRD §8.3, D8, D29, D40-D43, D49, D51-D54)."""
 
 import re
 from collections.abc import Callable, Iterable
@@ -38,6 +38,8 @@ class RefusalClassifier:
         refusals: Iterable[re.Pattern[str]],
         boilerplate: Iterable[re.Pattern[str]],
         leadins: Iterable[re.Pattern[str]],
+        negations: Iterable[re.Pattern[str]],
+        topics: Iterable[re.Pattern[str]],
         clause_words: Iterable[str],
     ) -> None:
         self._registry = registry
@@ -45,6 +47,8 @@ class RefusalClassifier:
         self._refusals = list(refusals)
         self._boilerplate = list(boilerplate)
         self._leadins = list(leadins)
+        self._negations = list(negations)
+        self._topics = list(topics)
         words = list(clause_words)
         self._clause_break = _clause_pattern(words)
         self._leading = _clause_pattern(word for word in words if word.endswith(" ,"))
@@ -66,14 +70,18 @@ class RefusalClassifier:
         """
         others = _default_also_match(lang) if also_match is None else also_match
         languages = [registry.get(code) for code in (lang, *others)]
+        refusals = refusals or PatternSource()
         boilerplate = boilerplate or PatternSource()
+        fallback = PatternSource(builtin=refusals.builtin)
         leadins = PatternSource(builtin=boilerplate.builtin)
         return cls(
             registry,
             lang,
-            _collect(refusals or PatternSource(), languages, lambda x: x.refusal_patterns()),
+            _collect(refusals, languages, lambda x: x.refusal_patterns()),
             _collect(boilerplate, languages, lambda x: x.boilerplate_patterns()),
             _collect(leadins, languages, lambda x: x.leadin_patterns()),
+            _collect(fallback, languages, lambda x: x.negation_patterns()),
+            _collect(fallback, languages, lambda x: x.topic_patterns()),
             [word for language in languages for word in language.clause_words()],
         )
 
@@ -84,18 +92,32 @@ class RefusalClassifier:
         such as "I searched the documents" don't count.
         """
         language = self._registry.for_text(answer, self._lang)
-        refused = answered = False
+        refused = unclear = answered = False
         for sentence in language.split_sentences(answer):
             for clause in self._clauses(self._strip_boilerplate(sentence)):
                 if not any(char.isalnum() for char in clause):
                     continue
                 if any(pattern.search(clause) for pattern in self._refusals):
                     refused = True
+                elif self._may_be_refusal(clause):
+                    unclear = True
                 elif not any(p.fullmatch(clause.strip(" .,;:-")) for p in self._leadins):
                     answered = True
-        if refused:
-            return AnswerKind.PARTIAL if answered else AnswerKind.REFUSED
+        if refused and not answered:
+            return AnswerKind.REFUSED
+        if refused or unclear:
+            return AnswerKind.PARTIAL
         return AnswerKind.ANSWERED
+
+    def _may_be_refusal(self, clause: str) -> bool:
+        """Whether a clause negates something about the source material (D54).
+
+        Broad on purpose: reading a refusal as an answer is the worst mistake. But "You need
+        no documents" matches too, so on its own this only makes an answer partial.
+        """
+        return any(p.search(clause) for p in self._negations) and any(
+            p.search(clause) for p in self._topics
+        )
 
     def _clauses(self, text: str) -> list[str]:
         text = text.lstrip(" -•*")

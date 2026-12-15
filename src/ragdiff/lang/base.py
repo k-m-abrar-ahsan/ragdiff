@@ -27,6 +27,14 @@ class Language(Protocol):
         """Return the built-in patterns for clauses that only say where the model looked."""
         ...
 
+    def negation_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in negations for the broad refusal fallback."""
+        ...
+
+    def topic_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in words for the source material, for the same fallback."""
+        ...
+
     def clause_words(self) -> list[str]:
         """Return the words and signs that join two clauses, such as "but".
 
