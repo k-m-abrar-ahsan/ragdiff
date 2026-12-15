@@ -223,3 +223,173 @@ def test_case_score_is_the_lowest_match() -> None:
 def test_zero_threshold_does_not_pass_a_quote_that_was_not_found() -> None:
     assert check(("en", "66"), threshold=0).status is FAIL
     assert check(("en", "must be returned in 14 days"), threshold=0, method="exact").status is FAIL
+
+
+# Altered quotes (D63-D66)
+
+RULES_EN = (
+    "A late fee of 150 taka applies to every overdue book. "
+    "Members may not borrow reference books. The yearly fee is 1,500 taka."
+)
+RULES_BN = (
+    "দেরি হলে প্রতিদিন ১৫০ টাকা বিলম্ব ফি দিতে হবে। সদস্যরা অভিধান ধার নিতে পারবেন না। "
+    "বার্ষিক ফি ১,৫০০ টাকা। আগের বছরের ফি ফেরত দেওয়া যায়নি।"
+)
+RULES = [Context(id="en", text=RULES_EN), Context(id="bn", text=RULES_BN)]
+
+
+@pytest.mark.parametrize(
+    ("chunk", "quote", "change"),
+    [
+        ("en", "A late fee of 950 taka applies to every overdue book.", '"150" → "950"'),
+        ("en", "A late fee of 1500 taka applies to every overdue book.", '"150" → "1500"'),
+        ("bn", "দেরি হলে প্রতিদিন ৯৫০ টাকা বিলম্ব ফি দিতে হবে।", '"১৫০" → "৯৫০"'),
+        ("bn", "সদস্যরা অভিধান ধার নিতে পারবেন।", 'missing "না"'),
+    ],
+)
+def test_altered_quote_fails_and_shows_the_change(chunk: str, quote: str, change: str) -> None:
+    result = check((chunk, quote), contexts=RULES)
+    assert result.status is FAIL
+    assert change in result.detail
+
+
+@pytest.mark.parametrize(
+    ("chunk", "quote"),
+    [
+        ("en", "A late fee of 150 taka aplies to every overdue book."),
+        ("en", "Members may not borow reference books."),
+        ("bn", "দেরি হলে প্রতিদিন ১৫০ টাকা বিলম ফি দিতে হবে।"),
+        ("bn", "সদস্যরা অবিধান ধার নিতে পারবেন না।"),
+    ],
+)
+def test_honest_quote_with_a_typo_passes_and_shows_it(chunk: str, quote: str) -> None:
+    result = check((chunk, quote), contexts=RULES)
+    assert result.status is PASS
+    assert "→" in result.detail
+
+
+def test_number_must_be_in_the_matched_text_not_elsewhere_in_the_chunk() -> None:
+    quote = "A late fee of 1500 taka applies to every overdue book."
+    assert "1,500" in RULES_EN
+    assert check(("en", quote), contexts=RULES).status is FAIL
+
+
+def test_every_repeated_number_counts() -> None:
+    contexts = [Context(id="x", text="The fee rises from 150 taka to 950 taka after one month.")]
+    quote = "The fee rises from 150 taka to 150 taka after one month."
+    assert check(("x", quote), contexts=contexts).status is FAIL
+
+
+@pytest.mark.parametrize("number", ["1,500", "1500", "১,৫০০", "১৫০০"])
+@pytest.mark.parametrize("source", ["1,500", "1500", "১,৫০০", "১৫০০"])
+def test_number_formats_are_equal(number: str, source: str) -> None:
+    contexts = [Context(id="x", text=f"বার্ষিক সদস্য ফি {source} টাকা মাত্র।")]
+    for quote in (f"{number} টাকা", f"বার্ষিক সদস্য ফি {number} টাকা মাত্র।"):
+        result = check(("x", quote), contexts=contexts)
+        assert (result.status, result.score) == (PASS, 1.0)
+        assert "→" not in result.detail
+
+
+def test_indian_number_grouping() -> None:
+    contexts = [Context(id="x", text="The building cost 1,50,000 taka.")]
+    assert check(("x", "cost 150000 taka"), contexts=contexts).status is PASS
+
+
+@pytest.mark.parametrize(
+    ("source", "quote"),
+    [
+        (
+            "Members may not borrow reference books today.",
+            "Members may borrow reference books today.",
+        ),
+        (
+            "Members may borrow reference books today.",
+            "Members may not borrow reference books today.",
+        ),
+        (
+            "Members can't borrow reference books today.",
+            "Members can borrow reference books today.",
+        ),
+        (
+            "Entry is free without a membership card today.",
+            "Entry is free with a membership card today.",
+        ),
+        ("Members never pay for reference books here.", "Members pay for reference books here."),
+        ("আগের বছরের সদস্য ফি ফেরত দেওয়া যায়নি।", "আগের বছরের সদস্য ফি ফেরত দেওয়া যায়।"),
+        ("এই পাঠাগারে অভিধান ধার দেওয়ার নিয়ম নেই।", "এই পাঠাগারে অভিধান ধার দেওয়ার নিয়ম আছে।"),
+        ("Ei pathagare obhidhan dhar deya jabe na.", "Ei pathagare obhidhan dhar deya jabe."),
+    ],
+)
+def test_added_or_removed_negation_fails(source: str, quote: str) -> None:
+    assert check(("x", quote), contexts=[Context(id="x", text=source)]).status is FAIL
+
+
+@pytest.mark.parametrize(
+    ("source", "quote"),
+    [
+        (
+            "Members cannot borrow reference books today.",
+            "Members can not borrow reference books today.",
+        ),
+        (
+            "Members don't pay for reference books here.",
+            "Members do not pay for reference books here.",
+        ),
+        ("আগের বছরের সদস্য ফি ফেরত দেওয়া যায়নি।", "আগের বছরের সদস্য ফি ফেরত দেওয়া যায় নি।"),
+    ],
+)
+def test_other_spelling_of_the_same_negation_passes(source: str, quote: str) -> None:
+    settings = {"threshold": 85}
+    assert check(("x", quote), contexts=[Context(id="x", text=source)], **settings).status is PASS
+
+
+@pytest.mark.parametrize("quote", ["নিতে পারবেন", "সদস্যরা অভিধান ধার নিতে পারবেন", "দেওয়া যায়"])
+def test_quote_that_stops_just_before_the_negation_fails(quote: str) -> None:
+    assert check(("bn", quote), contexts=RULES).status is FAIL
+
+
+def test_quote_that_starts_just_after_the_negation_fails() -> None:
+    assert check(("en", "borrow reference books"), contexts=RULES).status is FAIL
+
+
+def test_negation_in_the_next_sentence_does_not_count() -> None:
+    contexts = [Context(id="x", text="The library is open on Friday. No books are lent.")]
+    assert check(("x", "The library is open on Friday"), contexts=contexts).status is PASS
+
+
+def test_a_later_clean_occurrence_is_enough() -> None:
+    contexts = [Context(id="x", text="Guests may not borrow books. Members may borrow books.")]
+    assert check(("x", "borrow books"), contexts=contexts).status is PASS
+
+
+def test_ordinary_words_ending_like_a_negation_cancel_out() -> None:
+    # "পানি" (water) and "কোম্পানি" (company) end in -নি but are on both sides.
+    source = "কোম্পানি প্রতিদিন পাঠাগারে খাবার পানি সরবরাহ করে।"
+    contexts = [Context(id="x", text=source)]
+    assert check(("x", source), contexts=contexts).status is PASS
+    assert check(("x", source.replace("সরবরাহ", "সরবরা")), contexts=contexts).status is PASS
+    # Nor does such a word count when it merely follows the quote.
+    assert check(("x", "পাঠাগারে খাবার"), contexts=contexts).status is PASS
+
+
+@pytest.mark.parametrize("quote", ["a late fee", "A LATE FEE", "a late fee of 150 Taka applies"])
+def test_case_is_ignored(quote: str) -> None:
+    result = check(("en", quote), contexts=RULES)
+    assert (result.status, result.score) == (PASS, 1.0)
+    assert result.detail == "en: quote match 1.00"
+
+
+def test_diff_shows_original_words() -> None:
+    contexts = [Context(id="x", text="Members of the Library may borrow up to ৪ books at once.")]
+    result = check(
+        ("x", "Members of the Libary may borrow up to ৪ big books at once."), contexts=contexts
+    )
+    assert '"Library" → "Libary"' in result.detail
+    assert 'added "big"' in result.detail
+
+
+def test_known_limitation_prefix_negation_passes_but_is_shown() -> None:
+    source = "এই পাঠাগারের পুরোনো সদস্য কার্ডটি এখন সম্পূর্ণ বৈধ বলে গণ্য হবে।"
+    result = check(("x", source.replace("বৈধ", "অবৈধ")), contexts=[Context(id="x", text=source)])
+    assert result.status is PASS
+    assert '"বৈধ" → "অবৈধ"' in result.detail

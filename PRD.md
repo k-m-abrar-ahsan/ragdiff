@@ -221,6 +221,11 @@ For each citation:
    - `method: fuzzy` → `rapidfuzz.fuzz.partial_ratio ≥ threshold`.
    - Quotes shorter than `min_fuzzy_length` must match exactly, whatever the method (D59).
    - Quotes with "…" or "..." are split there, and every piece must match, in order (D60).
+   - Matching ignores case (D65).
+3. Even with a high score, the quote fails if it changes the matched text in a way that changes its meaning:
+   - every number in the quote must appear in the matched text (D63);
+   - the quote and the matched text must have the same number of negations (D64).
+4. If the quote and the matched text are not identical, `detail` shows the words that differ (D66).
 - Case passes if all citations pass. Report the per-citation match score.
 
 ### 8.3 Refusal
@@ -414,6 +419,7 @@ Scope: Road Transport Act 2018 golden set (80–100 cases, bn / en / bn-latn par
 ## 18. Open questions
 
 - Final project name (PyPI/GitHub availability).
+- M3 may use the judge to verify quotes that score high but have word differences, such as বৈধ → অবৈধ (see D66).
 - Should `answer_correctness` also have a deterministic mode for short factual answers (normalized numbers/amounts)? Possibly via a separate Bangla/BDT utility package.
 - Publish the Road Transport Act dataset inside this repo or as a separate dataset repo / Hugging Face dataset?
 
@@ -563,6 +569,12 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D60. Ellipses:** quotes are split at "…" and "..." (with or without brackets). Every piece must match in the chunk, in order. Pieces under the minimum length follow D59.
 - **D61. Exact matches respect numbers:** "৫০ টাকা" does not match inside "১৫০ টাকা".
 - **D62. Citation score** is the lowest match among the case's citations (0–1); `detail` lists every one. A response with no citations is `skip`.
+
+- **D63. Numbers:** every number in the quote must appear in the matched span, not just anywhere in the chunk, in the same order. Formats are equal: 1,500 = 1500 = ১,৫০০ = ১৫০০.
+- **D64. Negations:** the quote and the matched span must contain the same number of negations: না, নেই, নয়, নাই, নি and the suffix -নি (যায়নি, করেনি), not, no, never, cannot, n't, without, na, nei, nai. Ordinary words ending in নি (পানি) are on both sides and cancel out. A negation right beside the span, with no punctuation between, belongs to it, so a quote that stops just before "না" fails.
+- **D65. Case** is ignored when matching quotes.
+- **D66. Word diff:** whenever the quote and the matched span differ, the check's `detail` lists the changed, missing and added words.
+- **Known limitations:** number words (পঞ্চাশ) are not compared with digits. Prefix negation (বৈধ → অবৈধ) is not detected, but the word diff shows it.
 
 ### 19.15 Still open
 
