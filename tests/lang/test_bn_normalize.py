@@ -10,9 +10,9 @@ import pytest
 
 from ragdiff.lang.bn import NormalizeStep, normalize_bangla
 
-ZWNJ, ZWJ = "‌", "‍"
-NUKTA = "়"
-RRA, RHA, YYA = "ড়", "ঢ়", "য়"  # precomposed
+ZWNJ, ZWJ = "\u200c", "\u200d"
+NUKTA = "\u09bc"
+RRA, RHA, YYA = "\u09dc", "\u09dd", "\u09df"  # precomposed
 RRA_D, RHA_D, YYA_D = "ড" + NUKTA, "ঢ" + NUKTA, "য" + NUKTA  # decomposed
 
 LETTERS = [
@@ -51,7 +51,7 @@ INVISIBLE = [
         pytest.param("digits", "০১২৩৪৫৬৭৮৯", "0123456789", id="digits"),
         pytest.param("digits", "ধারা 66", "ধারা 66", id="digits-keeps-ascii"),
         pytest.param("danda", "শেষ।", "শেষ.", id="danda"),
-        pytest.param("whitespace", " ক \n\t খ গ ", "ক খ গ", id="whitespace"),
+        pytest.param("whitespace", " ক \n\t খ\u00a0গ ", "ক খ গ", id="whitespace"),
     ],
 )
 def test_single_step(step: str, text: str, expected: str) -> None:
@@ -114,7 +114,7 @@ def test_unknown_step_is_rejected() -> None:
         pytest.param("ধারা ৬৬।", "ধারা 66.", id="section-number"),
         pytest.param("৫,০০০ টাকা", "5,000 টাকা", id="amount"),
         pytest.param("৩.৫ কিমি", "3.5 কিমি", id="decimal"),
-        pytest.param("Section ৬৬ অনুযায়ী", f"Section 66 অনুযা{YYA}ী", id="mixed-scripts"),
+        pytest.param("Section ৬৬ অনুযায\u09bcী", f"Section 66 অনুযা{YYA}ী", id="mixed-scripts"),
         pytest.param("Jonaki  Library, 4 boi", "Jonaki Library, 4 boi", id="latin-text"),
         pytest.param("কী? না!", "কী? না!", id="other-punctuation-kept"),
     ],

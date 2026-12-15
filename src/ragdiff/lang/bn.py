@@ -1,4 +1,4 @@
-"""Bangla text normalization (PRD §9.1, D4-D6)."""
+"""Bangla text normalization (PRD §9.1, D4-D6, D32)."""
 
 import unicodedata
 from collections.abc import Callable, Iterable
@@ -8,8 +8,8 @@ from enum import StrEnum
 class NormalizeStep(StrEnum):
     """Normalizer steps, in the order they always run.
 
-    Joiners go first: one sitting inside a composable sequence would otherwise block
-    composition on the first pass but not the second. Nukta must follow NFC, because
+    Invisible characters go first: one sitting inside a composable sequence would
+    otherwise block composition on the first pass but not the second. Nukta must follow NFC, because
     NFC decomposes U+09DC, U+09DD and U+09DF.
     """
 
@@ -21,21 +21,26 @@ class NormalizeStep(StrEnum):
     WHITESPACE = "whitespace"
 
 
-_JOINERS = str.maketrans("", "", "‌‍")
+# ZWNJ, ZWJ, zero-width space, soft hyphen, word joiner, BOM
+_INVISIBLE = str.maketrans("", "", "\u200c\u200d\u200b\u00ad\u2060\ufeff")
 _DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 
 
 def _compose_nukta(text: str) -> str:
-    return text.replace("ড়", "ড়").replace("ঢ়", "ঢ়").replace("য়", "য়")
+    return (
+        text.replace("\u09a1\u09bc", "\u09dc")
+        .replace("\u09a2\u09bc", "\u09dd")
+        .replace("\u09af\u09bc", "\u09df")
+    )
 
 
 _STEPS: dict[NormalizeStep, Callable[[str], str]] = {
-    NormalizeStep.ZERO_WIDTH: lambda text: text.translate(_JOINERS),
+    NormalizeStep.ZERO_WIDTH: lambda text: text.translate(_INVISIBLE),
     NormalizeStep.NFC: lambda text: unicodedata.normalize("NFC", text),
     NormalizeStep.NUKTA: _compose_nukta,
     NormalizeStep.DIGITS: lambda text: text.translate(_DIGITS),
-    NormalizeStep.DANDA: lambda text: text.replace("।", "."),
-    NormalizeStep.WHITESPACE: lambda text: " ".join(text.split()),
+    NormalizeStep.DANDA: lambda text: text.replace("\u0964", "."),
+    NormalizeStep.WHITESPACE: lambda text: " ".join(text.split()),  # includes NBSP
 }
 
 
