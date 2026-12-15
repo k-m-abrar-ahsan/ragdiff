@@ -1,0 +1,5 @@
+# Lead-ins: clauses that say where the model looked, not what it found. One regex per line.
+# A pattern must match the whole clause. Keep them narrow: no digits, colons or commas, and
+# no verbs such as "says" or "states", which introduce facts.
+(?:I|we)(?: have|['’]ve)? (?:carefully |thoroughly )?(?:searched|reviewed|checked|examined|read|looked (?:through|at|in)|went through)\b[^\d:,]*
+(?:(?:the|this|these|provided|given|available|above) )*(?:context|document|text|source|passage)s? (?:(?:only|mainly|also|does|do) )*(?:discuss(?:es)?|covers?|talks? about|focus(?:es)? on|deals? with|(?:is|are) about)\b[^\d:,]*

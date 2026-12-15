@@ -1,4 +1,4 @@
-"""Classify answers as refused, answered or partial (PRD §8.3, D8, D29, D40-D43, D49)."""
+"""Classify answers as refused, answered or partial (PRD §8.3, D8, D29, D40-D43, D49, D51-D52)."""
 
 import re
 from collections.abc import Callable, Iterable
@@ -37,13 +37,17 @@ class RefusalClassifier:
         lang: str,
         refusals: Iterable[re.Pattern[str]],
         boilerplate: Iterable[re.Pattern[str]],
+        leadins: Iterable[re.Pattern[str]],
         clause_words: Iterable[str],
     ) -> None:
         self._registry = registry
         self._lang = lang
         self._refusals = list(refusals)
         self._boilerplate = list(boilerplate)
-        self._clause_break = _clause_pattern(clause_words)
+        self._leadins = list(leadins)
+        words = list(clause_words)
+        self._clause_break = _clause_pattern(words)
+        self._leading = _clause_pattern(word for word in words if word.endswith(" ,"))
 
     @classmethod
     def build(
@@ -62,32 +66,44 @@ class RefusalClassifier:
         """
         others = _default_also_match(lang) if also_match is None else also_match
         languages = [registry.get(code) for code in (lang, *others)]
+        boilerplate = boilerplate or PatternSource()
+        leadins = PatternSource(builtin=boilerplate.builtin)
         return cls(
             registry,
             lang,
             _collect(refusals or PatternSource(), languages, lambda x: x.refusal_patterns()),
-            _collect(boilerplate or PatternSource(), languages, lambda x: x.boilerplate_patterns()),
+            _collect(boilerplate, languages, lambda x: x.boilerplate_patterns()),
+            _collect(leadins, languages, lambda x: x.leadin_patterns()),
             [word for language in languages for word in language.clause_words()],
         )
 
     def classify(self, answer: str) -> AnswerKind:
         """Return REFUSED if every clause refuses, ANSWERED if none does, else PARTIAL.
 
-        Sentences are split into clauses at words such as "but". Boilerplate doesn't count.
+        Sentences are split into clauses at words such as "but". Boilerplate and lead-ins
+        such as "I searched the documents" don't count.
         """
         language = self._registry.for_text(answer, self._lang)
         refused = answered = False
         for sentence in language.split_sentences(answer):
-            for clause in self._clause_break.split(self._strip_boilerplate(sentence)):
+            for clause in self._clauses(self._strip_boilerplate(sentence)):
                 if not any(char.isalnum() for char in clause):
                     continue
                 if any(pattern.search(clause) for pattern in self._refusals):
                     refused = True
-                else:
+                elif not any(p.fullmatch(clause.strip(" .,;:-")) for p in self._leadins):
                     answered = True
         if refused:
             return AnswerKind.PARTIAL if answered else AnswerKind.REFUSED
         return AnswerKind.ANSWERED
+
+    def _clauses(self, text: str) -> list[str]:
+        text = text.lstrip(" -•*")
+        if self._leading.match(text):
+            # "Although the fee is 3 taka, ...". The space keeps "3,000" whole.
+            first, _, rest = text.partition(", ")
+            return [*self._clause_break.split(first), *self._clause_break.split(rest)]
+        return self._clause_break.split(text)
 
     def _strip_boilerplate(self, sentence: str) -> str:
         # The Bangla normalizer leaves other scripts readable, and using it for every
@@ -107,11 +123,13 @@ def _clause_pattern(words: Iterable[str]) -> re.Pattern[str]:
     """Match any of `words` as a whole word, or anywhere if it is punctuation."""
     parts = []
     for word in words:
+        word = word.removesuffix(" ,")
         escaped = re.escape(normalize_bangla(word))
         # Not \b, which also matches inside Bangla words, next to vowel signs.
         whole = rf"(?<![^\s,.;:()–—-]){escaped}(?![^\s,.;:()–—-])"
         parts.append(whole if any(char.isalnum() for char in word) else escaped)
-    return re.compile("|".join(parts), re.IGNORECASE)
+    # With no words, match nothing rather than everywhere.
+    return re.compile("|".join(parts) or r"(?!)", re.IGNORECASE)
 
 
 def _collect(

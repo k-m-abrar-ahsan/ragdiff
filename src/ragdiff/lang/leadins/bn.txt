@@ -1,0 +1,5 @@
+# Lead-ins: clauses that say where the model looked, not what it found. One regex per line.
+# A pattern must match the whole clause. Keep them narrow: no digits, colons or commas, and
+# no verbs such as "says" or "states", which introduce facts.
+(?:আমি |আমরা )?[^\d:,]*(?:নথি|দলিল|ডকুমেন্ট|প্রসঙ্গ)[^\d:,]* (?:খুঁজেছি|দেখেছি|পড়েছি|যাচাই করেছি|পর্যালোচনা করেছি)
+[^\d:,]*(?:নথি|দলিল|ডকুমেন্ট|প্রসঙ্গ|অনুচ্ছেদ)[^\d:,]* (?:নিয়ে|সম্পর্কে|বিষয়ে) আলোচনা (?:আছে|রয়েছে|করা হয়েছে)

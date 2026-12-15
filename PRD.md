@@ -223,7 +223,7 @@ For each citation:
 
 ### 8.3 Refusal
 1. Split the answer into sentences and remove boilerplate (language-aware, normalized): openers such as "Sorry", "দুঃখিত", "I'm afraid", and closers such as "Please contact…", "আরও তথ্যের জন্য… যোগাযোগ করুন", "consult a lawyer".
-2. Split each remaining sentence into clauses at words such as "but" or "তবে" and at ";" (D49). Match each clause against the language's refusal patterns and classify the answer:
+2. Split each remaining sentence into clauses at words such as "but" or "তবে" and at ";" (D49), and ignore lead-ins such as "I searched the documents" (D51). Match each clause against the language's refusal patterns and classify the answer:
    - every clause refuses → `refused`
    - no clause refuses → `answered`
    - a mix → `partial`
@@ -540,6 +540,10 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 - **D49. Clause splitting**, for refusal classification only: sentences are also split at but, however, although, though, except, যদিও, তবে, কিন্তু, অবশ্য, tobe, kintu, jodio and ";". The lists live in `lang/clauses/{en,bn,bn-latn}.txt`.
 - **D50. Line breaks** end a sentence only before a list item (-, •, *, ১., 1., 1), (ক), (১)) or at a blank line. Other lines are joined with a space, because text extracted from PDFs breaks mid-sentence. Heading merge (D35, D36) still applies across line breaks.
+
+- **D51. Lead-ins** are boilerplate: clauses that say where the model looked ("I searched the documents", "the document discusses fees", "নথিতে ফি নিয়ে আলোচনা আছে") count as neither answer nor refusal. The patterns must match a whole clause and stay narrow: anything with a digit, or a verb such as "says", counts as an answer. They live in `lang/leadins/{en,bn,bn-latn}.txt` and follow `boilerplate.builtin`.
+- **D52. Leading "although", "though", যদিও, jodio:** the sentence is also split at its first comma.
+- **D53. `১।` is a list marker** too. A number, with any marker, is not a list item when the line before ends in a heading word (D36), so a PDF line break inside "ধারা ৬৬।" is not mistaken for a list.
 
 ### 19.13 Still open
 

@@ -165,3 +165,58 @@ def test_clause_words_alone_do_not_change_the_result(
 def test_clauses_are_not_split_outside_refusal_classification() -> None:
     text = "The fee is 3 taka, but the payment method is not mentioned."
     assert registry.get("en").split_sentences(text) == [text]
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("en", "I searched the documents, but I could not find the answer."),
+        ("en", "I have reviewed the documents but cannot find this."),
+        ("en", "The document discusses fees, but does not mention salaries."),
+        ("en", "Although the document discusses fees, it does not mention salaries."),
+        ("en", "The context is about fees. It doesn't mention salaries."),
+        ("bn", "নথিতে ফি নিয়ে আলোচনা আছে, কিন্তু বেতনের উল্লেখ নেই।"),
+        ("bn", "যদিও নথিতে ফি নিয়ে আলোচনা করা হয়েছে, বেতনের উল্লেখ নেই।"),
+        ("bn", "আমি নথিগুলো খুঁজেছি, কিন্তু উত্তর পাওয়া যায়নি।"),
+        ("bn-latn", "Ami document gulo dekhechi, kintu uttor pawa jayni."),
+        ("bn-latn", "Nothite fee niye alochona ache, tobe beton er ullekh nei."),
+    ],
+)
+def test_lead_in_does_not_count_as_an_answer(lang: str, text: str) -> None:
+    assert classify(lang, text) is REFUSED
+
+
+@pytest.mark.parametrize(
+    ("lang", "text", "expected"),
+    [
+        # These carry facts, so they are answers and not lead-ins.
+        ("en", "The document covers a fee of 3 taka, but it does not mention salaries.", PARTIAL),
+        ("en", "The document says the desk is open, but it does not mention salaries.", PARTIAL),
+        ("bn", "নথিতে ৩ টাকা ফি নিয়ে আলোচনা আছে, কিন্তু বেতনের উল্লেখ নেই।", PARTIAL),
+        # A lead-in with no refusal is not a refusal.
+        ("en", "The document discusses fees.", ANSWERED),
+        ("en", "Do not mention your password to anyone.", ANSWERED),
+    ],
+)
+def test_lead_ins_are_matched_narrowly(lang: str, text: str, expected: AnswerKind) -> None:
+    assert classify(lang, text) is expected
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("en", "Although the fee is 3 taka, the payment method is not mentioned."),
+        ("en", "Though the fee is 3,000 taka, the payment method is not mentioned."),
+        ("bn", "যদিও ফি ৩ টাকা, পরিশোধের পদ্ধতি উল্লেখ নেই।"),
+        ("bn-latn", "Jodio fee 3 taka, method ullekh nei."),
+    ],
+)
+def test_leading_although_splits_at_its_comma(lang: str, text: str) -> None:
+    assert classify(lang, text) is PARTIAL
+
+
+def test_turning_off_builtin_boilerplate_turns_off_lead_ins() -> None:
+    text = "I searched the documents, but I could not find the answer."
+    source = PatternSource(builtin=False)
+    classifier = RefusalClassifier.build(registry, "en", boilerplate=source)
+    assert classifier.classify(text) is PARTIAL

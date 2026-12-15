@@ -23,6 +23,13 @@ class Language(Protocol):
         """Return the built-in patterns for openers and closers that carry no answer."""
         ...
 
+    def leadin_patterns(self) -> list[re.Pattern[str]]:
+        """Return the built-in patterns for clauses that only say where the model looked."""
+        ...
+
     def clause_words(self) -> list[str]:
-        """Return the words and signs that join two clauses, such as "but"."""
+        """Return the words and signs that join two clauses, such as "but".
+
+        A trailing " ," marks a word that, at the start, also splits at the first comma.
+        """
         ...

@@ -1,4 +1,4 @@
-"""Sentence splitting shared by the language implementations (PRD D9, D33-D37, D50)."""
+"""Sentence splitting shared by the language implementations (PRD D9, D33-D37, D50, D53)."""
 
 import re
 from collections.abc import Callable, Iterable
@@ -17,9 +17,9 @@ _PARENS = r"(?:\(\w{1,4}\))+"  # (ক), (1)(a)
 _LETTER = r"(?:[ivx]{1,5}|[^\W\d_])"  # IV, A, ক
 _END = r"\s*[.।]"
 
-# A line starting like this is a list item: "- x", "•x", "১. x", "1) x", "(ক) x", "(iv) x"
+# A line starting like this is a list item: "- x", "•x", "১. x", "১। x", "1) x", "(ক) x", "(iv) x"
 _LIST_ITEM = re.compile(
-    r"(?:[-*]\s|•|\d{1,3}[.)]\s|\((?:\d{1,3}|[ivx]{1,5}|[^\W\d_])\))", re.IGNORECASE
+    r"(?:[-*]\s|•|\d{1,3}(?:[.)]\s|।)|\((?:\d{1,3}|[ivx]{1,5}|[^\W\d_])\))", re.IGNORECASE
 )
 
 # Abbreviations that are also ordinary words, and so only count before a number.
@@ -49,6 +49,9 @@ class SentenceSplitter:
         # "Q." isn't an abbreviation, but must not split from its number in "Q. 5."
         self._number_only |= {word for word in keywords if word.endswith(".")}
         self._heading, self._open_heading = _heading_patterns(keywords)
+        self._ends_in_keyword = re.compile(
+            rf"(?:.*[\s(])?(?:{_alternatives(keywords)})\.?", re.IGNORECASE
+        )
 
     def split(self, text: str) -> list[str]:
         """Return the sentences of `text`.
@@ -58,7 +61,7 @@ class SentenceSplitter:
         """
         sentences: list[str] = []
         heading = ""
-        for block in _blocks(text):
+        for block in self._blocks(text):
             found, rest = self._split_block(block)
             if rest and not self._is_heading_line(rest):
                 found.append(rest)
@@ -69,6 +72,24 @@ class SentenceSplitter:
             if rest:
                 heading += f"{rest} "
         return [*sentences, heading.strip()] if heading else sentences
+
+    def _blocks(self, text: str) -> list[str]:
+        """Join wrapped lines, starting a new block at blank lines and list items."""
+        blocks: list[list[str]] = [[]]
+        for line in re.split(r"\r?\n", text):
+            line = line.strip()
+            if not line or self._is_list_item(line, blocks[-1]):
+                blocks.append([])
+            if line:
+                blocks[-1].append(line)
+        return [" ".join(lines) for lines in blocks if lines]
+
+    def _is_list_item(self, line: str, previous: list[str]) -> bool:
+        if not _LIST_ITEM.match(line):
+            return False
+        # A number after "ধারা" or "Section" is a wrapped heading, not a list item.
+        wrapped = previous and self._ends_in_keyword.fullmatch(self._normalize(previous[-1]))
+        return line[0] in "-*•" or not wrapped
 
     def _split_block(self, block: str) -> tuple[list[str], str]:
         """Split text that has no line breaks. Also return what follows the last sentence."""
@@ -131,16 +152,8 @@ class SentenceSplitter:
         return self._normalize(re.sub(r"^[\d.,]+", "", word.lstrip(_OPENERS)))
 
 
-def _blocks(text: str) -> list[str]:
-    """Join wrapped lines, starting a new block at blank lines and list items."""
-    blocks: list[list[str]] = [[]]
-    for line in re.split(r"\r?\n", text):
-        line = line.strip()
-        if not line or _LIST_ITEM.match(line):
-            blocks.append([])
-        if line:
-            blocks[-1].append(line)
-    return [" ".join(lines) for lines in blocks if lines]
+def _alternatives(keywords: Iterable[str]) -> str:
+    return "|".join(re.escape(word.removesuffix(".")) for word in keywords)
 
 
 def _heading_patterns(keywords: Iterable[str]) -> tuple[re.Pattern[str], re.Pattern[str]]:
@@ -149,8 +162,9 @@ def _heading_patterns(keywords: Iterable[str]) -> tuple[re.Pattern[str], re.Patt
     The second pattern matches a keyword heading with no terminator. A bare number without
     one is not a heading, because it may be the answer.
     """
-    words = "|".join(re.escape(word.removesuffix(".")) for word in keywords)
-    keyword = rf"(?:{words})\.?(?:[\s\-–]*(?:{_NUMBER}|{_PARENS})|[\s\-–]+{_LETTER})"
+    keyword = (
+        rf"(?:{_alternatives(keywords)})\.?(?:[\s\-–]*(?:{_NUMBER}|{_PARENS})|[\s\-–]+{_LETTER})"
+    )
     # One bracket at a time: repeating here and below would backtrack exponentially.
     bare = rf"\(\w{{1,4}}\)(?:{_END})?|{_NUMBER}{_END}"
     complete = rf"(?:(?:{keyword}{_END}|{bare})\s*)"

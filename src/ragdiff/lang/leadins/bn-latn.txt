@@ -1,0 +1,5 @@
+# Lead-ins: clauses that say where the model looked, not what it found. One regex per line.
+# A pattern must match the whole clause. Keep them narrow: no digits, colons or commas, and
+# no verbs such as "says" or "states", which introduce facts.
+(?:ami |amra )?(?:\w+ )?(?:nothi|document|context|dolil)[^\d:,]* (?:khu[nj]?jechi|dekhechi|porechi|check korechi)
+(?:\w+ )?(?:nothi|document|context|dolil)[^\d:,]* (?:niye|somporke|bishoye) alochona (?:ache|royeche|kora hoyeche)

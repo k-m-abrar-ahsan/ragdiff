@@ -8,3 +8,4 @@
 \bI(?: am|['’]m)? (?:unable to|cannot|can['’]t) (?:help|assist)\b
 \bnot (?:available|found|present|included) in (?:the|this|any) (?:\w+ )?(?:context|document|text|source|passage)s?\b
 \bno mention of\b
+\b(?:does|did)(?: not|n['’]t) (?:explicitly |specifically |directly )?(?:mention|specify)\b

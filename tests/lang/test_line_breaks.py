@@ -91,3 +91,28 @@ def test_bare_number_without_a_terminator_is_not_a_heading() -> None:
 
 def test_heading_at_the_end_is_kept() -> None:
     assert bangla.split_sentences("শেষ।\n\nধারা ৬৬।\n") == ["শেষ।", "ধারা ৬৬।"]
+
+
+def test_danda_numbered_list_is_split() -> None:
+    assert bangla.split_sentences("নিয়মগুলো হলো:\n১। ফি ৩ টাকা\n২। সময় ১৪ দিন") == [
+        "নিয়মগুলো হলো:",
+        "১। ফি ৩ টাকা",
+        "২। সময় ১৪ দিন",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("এটি বর্ণিত আছে ধারা\n৬৬। বই ফেরত দিন।", ["এটি বর্ণিত আছে ধারা ৬৬।", "বই ফেরত দিন।"]),
+        ("দেখুন উপ-ধারা\n(১) অনুযায়ী ফি।", ["দেখুন উপ-ধারা (১) অনুযায়ী ফি।"]),
+        (
+            "This is covered by Section\n66. Pay now.",
+            ["This is covered by Section 66.", "Pay now."],
+        ),
+    ],
+)
+def test_number_wrapped_after_a_heading_word_is_not_a_list_item(
+    text: str, expected: list[str]
+) -> None:
+    assert bangla.split_sentences(text) == expected
