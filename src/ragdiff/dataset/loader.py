@@ -35,7 +35,7 @@ def load_dataset(path: Path, default_lang: str = "en") -> Dataset:
     Raises `DatasetError` listing every invalid line, not just the first.
     """
     try:
-        content = _canonical(path.read_bytes())
+        content = canonical_bytes(path.read_bytes())
     except OSError as error:
         raise DatasetError(f"{path}: cannot read dataset: {error.strerror}") from error
 
@@ -84,7 +84,7 @@ def filter_by_tags(cases: Iterable[GoldenCase], tags: Iterable[str]) -> list[Gol
     return [case for case in cases if not wanted or wanted.intersection(case.tags)]
 
 
-def _canonical(content: bytes) -> bytes:
+def canonical_bytes(content: bytes) -> bytes:
     """Drop a BOM and CRLFs so the hash doesn't depend on the editor or OS (PRD D1)."""
     return content.removeprefix(_BOM).replace(b"\r\n", b"\n")
 

@@ -102,6 +102,7 @@ def test_layout_on_disk(store: RunStore) -> None:
         "dataset_hash",
         "config_hash",
         "config",
+        "config_files",
         "ragdiff_version",
         "filters",
         "judge_model",

@@ -120,6 +120,19 @@ def test_meta_describes_the_run(project: Project) -> None:
     assert project.folder.name not in meta.model_dump_json()
 
 
+def test_contents_of_language_files_are_part_of_the_config_hash(project: Project) -> None:
+    project.config(f"{PYTHON_TARGET}\nlanguages: {{bn: {{boilerplate: {{extra: b.txt}}}}}}")
+    words = project.folder / "b.txt"
+    words.write_text("one")
+    first = project.run("first").meta
+    words.write_text("two")
+    second = project.run("second").meta
+    assert first.config == second.config
+    assert first.config_hash != second.config_hash
+    assert first.config_files.keys() == second.config_files.keys() == {"b.txt"}
+    assert first.config_files != second.config_files
+
+
 def test_git_commit_is_recorded(project: Project) -> None:
     def git(*args: str) -> str:
         command = ["git", "-C", str(project.folder), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -340,9 +353,10 @@ def test_secrets_never_reach_disk_and_are_reported(project: Project) -> None:
     for secret in ("rag-s3cr3t-123", "typed-s3cr3t", "postgres-pw"):
         assert secret not in stored
     assert "Bearer ${RAG_KEY}" in stored
-    assert [line.split("'s value was ")[0] for line in report.warnings] == [
+    assert report.warnings[0].startswith("target.headers.X-Api-Key has a secret typed into")
+    assert [line.split("'s value was ")[0] for line in report.warnings[1:]] == [
         "DB_PASSWORD",
         "RAG_KEY",
         "target.headers.X-Api-Key",
     ]
-    assert "redacted 2 times" in report.warnings[0]
+    assert "redacted 2 times" in report.warnings[1]

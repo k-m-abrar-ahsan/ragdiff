@@ -46,6 +46,7 @@ class RunInfo(_Record):
     dataset_hash: str
     config_hash: str
     config: dict[str, Any] = {}
+    config_files: dict[str, str] = {}
     ragdiff_version: str
     filters: list[str] = []
     judge_model: str | None = None

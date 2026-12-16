@@ -18,13 +18,13 @@ from ragdiff.checks.base import CheckResult, crashed, skipped
 from ragdiff.checks.citation import check_citations
 from ragdiff.checks.refusal import check_refusal
 from ragdiff.checks.retrieval import check_retrieval
-from ragdiff.config import Config, HttpTarget
+from ragdiff.config import Config, HttpTarget, typed_secret_warnings
 from ragdiff.dataset.loader import DatasetError, filter_by_tags, load_dataset
 from ragdiff.dataset.schema import GoldenCase
 from ragdiff.errors import describe_error, format_traceback
 from ragdiff.languages import Languages
 from ragdiff.redact import Redactor
-from ragdiff.snapshot import config_snapshot, snapshot_hash
+from ragdiff.snapshot import config_snapshot, file_hashes, snapshot_hash
 from ragdiff.store.runs import ResponseRecord, ResultRecord, RunInfo, RunMeta, RunStore
 
 STORE_FOLDER = ".ragdiff"
@@ -93,6 +93,8 @@ class Runner:
         for case in self.cases:
             self._languages.classifier(case.lang)  # reads the user's pattern files
 
+        self._files = file_hashes(config, self._folder)
+
         self._redactor = Redactor(config, environ)
         self._adapter: Adapter
         if isinstance(config.target, HttpTarget):
@@ -131,7 +133,8 @@ class Runner:
             await asyncio.gather(*tasks, return_exceptions=True)
             await self._adapter.aclose()
         meta = writer.finish(case.id for case in self.cases)
-        return RunReport(meta, outcomes, self._redactor.warnings())
+        warnings = [*typed_secret_warnings(self._config), *self._redactor.warnings()]
+        return RunReport(meta, outcomes, warnings)
 
     async def _run_case(self, case: GoldenCase) -> CaseOutcome:
         reply: TargetReply | None = None
@@ -196,7 +199,8 @@ class Runner:
             git_sha=_git_sha(self._folder),
             dataset_path=snapshot["dataset"],
             dataset_hash=self.dataset.hash,
-            config_hash=snapshot_hash(snapshot),
+            config_hash=snapshot_hash(snapshot, self._files),
+            config_files=self._files,
             # Redacted too, in case a secret was typed somewhere unexpected.
             config=self._redactor.data(snapshot),
             ragdiff_version=__version__,

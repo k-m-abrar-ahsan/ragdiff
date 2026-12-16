@@ -108,7 +108,8 @@ Validation: pydantic v2 model. Unknown fields → warning, not error.
 .ragdiff/
   runs/<run_id>/
     meta.json          # tag, created_at, git_sha (if any), dataset_path, dataset_hash,
-                       # config_hash, config, ragdiff_version, filters,
+                       # config_hash, config, config_files,
+                       # ragdiff_version, filters,
                        # judge model + prompt versions
     responses.jsonl    # raw target response per case (+ latency_ms, error)
     results.jsonl      # one line per case: check results + judge scores per repeat
@@ -623,7 +624,8 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D83. `config_hash` and `config` in `meta.json`:** the hash covers the parsed config (defaults filled in, keys sorted), not the file bytes, so comments, formatting and key order don't change it. The same config is stored in `meta.json`, so M2 `compare` can show what changed between two runs.
   - `${VAR}` stays unexpanded. Secrets typed directly into the config (secret headers, `judge.api_key`, passwords and keys in URLs, body fields named like a secret) are stored as `***`, so changing only such a value doesn't change the hash.
   - Paths are relative to the config file, so the hash is the same on every machine.
-  - The contents of `extra` files are not covered, only their paths.
+  - The contents of every file the config refers to (extra abbreviations, refusal patterns, boilerplate) are part of the hash. `config_files` in `meta.json` holds each file's own hash (as in D1), so M2 `compare` can say which file changed.
+- **D89. Typed secrets:** a secret header or `judge.api_key` without `${VAR}` gives a warning that recommends `${VAR}`.
 - **D86. Location:** `.ragdiff/` is next to the config file. `ragdiff init` adds `.ragdiff/` to `.gitignore`, creating it if missing, because runs contain document text and answers.
 
 ### 19.19 Running (§8, §16)

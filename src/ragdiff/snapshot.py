@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from ragdiff.config import SECRET_HEADER, SECRET_NAME, Config
+from ragdiff.dataset.loader import canonical_bytes
+from ragdiff.lang.wordlists import LanguageFileError
 
 _HIDDEN = "***"
 _USERINFO = re.compile(r"(?<=://)[^/?#]*@")
@@ -36,9 +38,34 @@ def config_snapshot(config: Config, folder: Path) -> dict[str, Any]:
     return snapshot
 
 
-def snapshot_hash(snapshot: dict[str, Any]) -> str:
-    """Return a hash that comments, formatting and key order in the file don't change."""
-    return hashlib.sha256(_canonical(snapshot).encode("utf-8")).hexdigest()
+def file_hashes(config: Config, folder: Path) -> dict[str, str]:
+    """Return the hash of every file the config refers to, by its path in the snapshot.
+
+    Line endings and a BOM don't matter (D1). The dataset has its own hash. Raises
+    `LanguageFileError` if a file can't be read.
+    """
+    hashes = {}
+    for language in config.languages.values():
+        for words in (language.abbreviations, language.refusal_patterns, language.boilerplate):
+            if words.extra is None:
+                continue
+            try:
+                content = canonical_bytes(words.extra.read_bytes())
+            except OSError as error:
+                raise LanguageFileError(
+                    f"{words.extra}: cannot read file: {error.strerror}"
+                ) from error
+            hashes[_plain(words.extra, folder)] = hashlib.sha256(content).hexdigest()
+    return dict(sorted(hashes.items()))
+
+
+def snapshot_hash(snapshot: dict[str, Any], files: dict[str, str]) -> str:
+    """Return a hash of the settings and the contents of the files they refer to.
+
+    Comments, formatting and key order in the config file don't change it.
+    """
+    data = {"config": snapshot, "files": files}
+    return hashlib.sha256(_canonical(data).encode("utf-8")).hexdigest()
 
 
 def _canonical(data: dict[str, Any]) -> str:

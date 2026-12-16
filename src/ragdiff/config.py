@@ -222,6 +222,27 @@ def secret_settings(
     target: HttpTarget | PythonTarget | None, judge: JudgeConfig | None
 ) -> dict[str, str]:
     """Return the variables used where a secret belongs, and the setting that uses each."""
+    return {
+        variable: setting
+        for setting, template in _secret_templates(target, judge).items()
+        for variable in referenced_variables(template)
+    }
+
+
+def typed_secret_warnings(config: "Config") -> list[str]:
+    """Warn about secrets typed into the config file, where they can end up in git."""
+    return [
+        f"{setting} has a secret typed into the config file; "
+        "use ${NAME} instead and set NAME in the environment"
+        for setting, template in _secret_templates(config.target, config.judge).items()
+        if template.strip() and not referenced_variables(template)
+    ]
+
+
+def _secret_templates(
+    target: HttpTarget | PythonTarget | None, judge: JudgeConfig | None
+) -> dict[str, str]:
+    """Return the settings where a secret belongs, with their values as written."""
     templates = {}
     if isinstance(target, HttpTarget):
         for name, template in target.headers.items():
@@ -229,11 +250,7 @@ def secret_settings(
                 templates[f"target.headers.{name}"] = template
     if judge and judge.api_key:
         templates["judge.api_key"] = judge.api_key
-    return {
-        variable: setting
-        for setting, template in templates.items()
-        for variable in referenced_variables(template)
-    }
+    return templates
 
 
 def load_config(path: Path) -> Config:

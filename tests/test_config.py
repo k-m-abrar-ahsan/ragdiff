@@ -13,6 +13,7 @@ from ragdiff.config import (
     expand_headers,
     expand_secret,
     load_config,
+    typed_secret_warnings,
 )
 
 ROOT = Path(__file__).parents[1]
@@ -233,3 +234,26 @@ def test_malformed_variable_reference(config_file: Path, value: str) -> None:
     errors = errors_for(config_file, with_target(headers={"A": value}))
     assert len(errors) == 1
     assert errors[0].startswith("target.headers.A: ")
+
+
+@pytest.mark.parametrize(
+    ("setting", "fields"),
+    [
+        ("target.headers.Authorization", {"headers": {"Authorization": "Bearer abc"}}),
+        ("target.headers.x-api-key", {"headers": {"x-api-key": "abc"}}),
+        ("judge.api_key", {"judge": {"api_key": "abc"}}),
+        (None, {"headers": {"Authorization": "Bearer ${K}", "Accept": "a"}}),
+        (None, {"judge": {"api_key": "${K}"}}),
+    ],
+)
+def test_typed_secrets_are_warned_about(setting: str | None, fields: dict[str, Any]) -> None:
+    target = {"type": "http", "url": "http://a", "headers": fields.pop("headers", {})}
+    config = Config.model_validate({"dataset": "d", "target": target, **fields})
+    warnings = typed_secret_warnings(config)
+    if setting is None:
+        assert warnings == []
+    else:
+        assert warnings == [
+            f"{setting} has a secret typed into the config file; "
+            "use ${NAME} instead and set NAME in the environment"
+        ]
