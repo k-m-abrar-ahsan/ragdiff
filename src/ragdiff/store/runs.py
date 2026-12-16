@@ -134,6 +134,11 @@ class RunStore:
         ]
         return sorted(metas, key=lambda meta: (meta.created_at, meta.run_id))
 
+    def count_cases(self, meta: RunMeta) -> int:
+        """Return how many cases a run has, without parsing them."""
+        lines = _read(self.runs / meta.run_id / _RESPONSES).split(b"\n")
+        return sum(bool(line.strip()) for line in lines)
+
     def load(self, tag: str) -> Run:
         """Return the run with this tag. Raises `StoreError` if there is none."""
         found = self._tagged(tag)
@@ -214,7 +219,9 @@ class RunWriter:
             _replace_file(self.folder / _RESPONSES, _to_lines(self._responses))
             _replace_file(self.folder / _RESULTS, _to_lines(self._results))
             _replace_file(self.folder / _META, _to_json(self.meta, indent=2) + b"\n")
-            _rename(self.folder, self._store.runs / self.meta.run_id)
+            finished = self._store.runs / self.meta.run_id
+            _rename(self.folder, finished)
+            self.folder = finished
         except OSError as error:
             raise self._failure(error) from error
         for old in replaced:

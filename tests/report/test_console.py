@@ -8,7 +8,8 @@ from typing import Any
 import pytest
 
 from ragdiff.checks.base import CheckResult, CheckStatus, crashed, skipped
-from ragdiff.report.console import make_console, percentile, print_run
+from ragdiff.report.console import make_console, print_run
+from ragdiff.report.summary import percentile
 from ragdiff.store.runs import ResponseRecord, ResultRecord, Run, RunMeta
 
 PASS, FAIL, SKIP = CheckStatus.PASS, CheckStatus.FAIL, CheckStatus.SKIP

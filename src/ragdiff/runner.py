@@ -59,7 +59,7 @@ class RunReport:
 
 
 class Runner:
-    """One run of the dataset."""
+    """One run of the dataset. `folder` is where its results are, once it has started."""
 
     def __init__(
         self,
@@ -81,6 +81,7 @@ class Runner:
         self._filters = list(only_tags)
         self._overwrite = overwrite
         self._store = RunStore(self._folder / STORE_FOLDER)
+        self.folder: Path | None = None
         self._store.check_tag(tag, overwrite=overwrite)
 
         self.dataset = load_dataset(config.dataset, config.default_lang)
@@ -97,6 +98,10 @@ class Runner:
         self._redactor = Redactor(config, environ)
         self._adapter = create_adapter(config, self._folder, environ, self._redactor)
 
+    def running_calls(self) -> int:
+        """Return how many calls to the target are still running and can't be stopped."""
+        return self._adapter.running_calls()
+
     async def run(self, on_case: Callable[[CaseOutcome], None] | None = None) -> RunReport:
         """Ask every question, check the answers and store the run.
 
@@ -110,6 +115,7 @@ class Runner:
         )
         slots = asyncio.Semaphore(self._config.concurrency)
         writer = self._store.start(self._info(), overwrite=self._overwrite)
+        self.folder = writer.folder
 
         async def run_one(case: GoldenCase) -> CaseOutcome:
             async with slots:
@@ -130,6 +136,7 @@ class Runner:
             await self._adapter.aclose()
         duration_s = round(time.perf_counter() - started, 3)
         run = writer.finish((case.id for case in self.cases), duration_s, self._redactor.counts)
+        self.folder = writer.folder
         return RunReport(run, outcomes, typed_secret_warnings(self._config))
 
     async def _run_case(self, case: GoldenCase) -> CaseOutcome:

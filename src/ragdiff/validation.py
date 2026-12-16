@@ -48,6 +48,7 @@ class PingReport:
     error: str | None = None
     fields: list[FieldReport] = field(default_factory=list)
     keys: list[str] | None = None
+    traceback: str | None = None  # redacted, for --verbose only
 
     @property
     def ok(self) -> bool:
@@ -87,7 +88,7 @@ async def ping(
     try:
         data = await adapter.fetch(case.question, case.lang)
     except TargetError as error:
-        return PingReport(case.id, _elapsed(started), error=str(error))
+        return PingReport(case.id, _elapsed(started), error=str(error), traceback=error.traceback)
     finally:
         await adapter.aclose()
     latency_ms = _elapsed(started)

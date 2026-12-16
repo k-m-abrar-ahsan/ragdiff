@@ -2,9 +2,9 @@
 
 import io
 import sys
-from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import UTC
 from typing import TextIO
 
 from rich.console import Console
@@ -12,16 +12,9 @@ from rich.table import Table
 from rich.text import Text
 
 from ragdiff.adapters.base import shorten
-from ragdiff.checks.base import (
-    AMBIGUOUS,
-    CRASHED,
-    EMPTY,
-    FLAGS,
-    CheckResult,
-    CheckStatus,
-    is_crashed,
-)
-from ragdiff.store.runs import Run
+from ragdiff.checks.base import CheckStatus, is_crashed
+from ragdiff.report.summary import Summary, redaction_warnings, summarize_run
+from ragdiff.store.runs import Run, RunMeta
 
 MAX_LISTED = 20
 
@@ -67,13 +60,22 @@ def print_run(
         console.print(part, soft_wrap=isinstance(part, Text))
 
 
-def percentile(values: Sequence[float], percent: float) -> float:
-    """Return a percentile, interpolating between the two nearest values."""
-    ordered = sorted(values)
-    position = (len(ordered) - 1) * percent / 100
-    low = int(position)
-    high = min(low + 1, len(ordered) - 1)
-    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+def print_runs(console: Console, runs: list[tuple[RunMeta, int]]) -> None:
+    """Print a table of runs with their case counts."""
+    table = Table(box=None, pad_edge=False, padding=(0, 3, 0, 0))
+    table.add_column("Tag", no_wrap=True)
+    table.add_column("Created", no_wrap=True)
+    table.add_column("Cases", justify="right", no_wrap=True)
+    table.add_column("", overflow="fold")
+    for meta, cases in runs:
+        partial = f"PARTIAL ({','.join(meta.filters)})" if meta.filters else ""
+        table.add_row(
+            Text(meta.tag, style="bold"),
+            f"{meta.created_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC",
+            str(cases),
+            Text(shorten(partial), style="yellow"),
+        )
+    console.print(table)
 
 
 def _can_show(parts: list[Text | Table], encoding: str) -> bool:
@@ -89,8 +91,9 @@ def _can_show(parts: list[Text | Table], encoding: str) -> bool:
 
 
 def _build(run: Run, warnings: list[str], show_all: bool) -> list[Text | Table]:
-    parts: list[Text | Table] = [*_header(run), Text(), _summary(run.results_by_check()), Text()]
-    parts += _totals(run)
+    summary = summarize_run(run)
+    parts: list[Text | Table] = [*_header(run), Text(), _table(summary), Text()]
+    parts += _totals(summary)
 
     failures = [
         _Line(name, case_id, check.detail)
@@ -115,7 +118,7 @@ def _build(run: Run, warnings: list[str], show_all: bool) -> list[Text | Table]:
     ]
     parts += _listing(f"Errors: {len(errors)}", errors, show_all)
 
-    warnings = [*warnings, *_redactions(run)]
+    warnings = [*warnings, *redaction_warnings(run.meta)]
     if warnings:
         parts += [Text(), Text("Warnings", style="bold yellow")]
         parts += [Text(f"  {warning}") for warning in warnings]
@@ -136,52 +139,38 @@ def _header(run: Run) -> list[Text]:
     return [line, Text(shorten(banner), style="bold black on yellow")]
 
 
-def _summary(results: dict[str, list[tuple[str, CheckResult]]]) -> Table:
+def _table(summary: Summary) -> Table:
     table = Table(box=None, pad_edge=False, padding=(0, 3, 0, 0))
     table.add_column("Check", overflow="fold")
     for name in ("Passed", "Failed", "Skipped", "Average score"):
         table.add_column(name, justify="right", no_wrap=True)
-    for name, found in results.items():
-        checks = [check for _, check in found]
-        counts = Counter(check.status for check in checks)
-        failed = counts[CheckStatus.FAIL]
+    for name, check in summary.checks.items():
         table.add_row(
             Text(name, style="bold"),
-            str(counts[CheckStatus.PASS]),
-            Text(str(failed), style="bold red" if failed else ""),
-            str(counts[CheckStatus.SKIP]),
-            _average([check.score for check in checks if check.score is not None]),
+            str(check.passed),
+            Text(str(check.failed), style="bold red" if check.failed else ""),
+            str(check.skipped),
+            _average(check.average_score),
         )
-        metrics = dict.fromkeys(key for check in checks for key in check.metrics)
-        for metric in metrics:
-            if metric not in FLAGS:
-                values = [c.metrics[metric] for c in checks if metric in c.metrics]
-                table.add_row(Text(f"  {metric}"), "", "", "", _average(values))
+        for metric, value in check.metrics.items():
+            table.add_row(Text(f"  {metric}"), "", "", "", _average(value))
     return table
 
 
-def _totals(run: Run) -> list[Text]:
-    """Return the counts that must never be hidden, even when they are 0."""
-    flags = Counter(flag for result in run.results for c in result.checks for flag in c.metrics)
+def _totals(summary: Summary) -> list[Text]:
     counts = {
-        "Target errors": sum(response.error is not None for response in run.responses),
-        "Ambiguous partial refusals": flags[AMBIGUOUS],
-        "Empty answers": flags[EMPTY],
-        "Crashed checks": flags[CRASHED],
+        "Target errors": summary.target_errors,
+        "Ambiguous partial refusals": summary.ambiguous_partials,
+        "Empty answers": summary.empty_answers,
+        "Crashed checks": summary.crashed_checks,
     }
     lines = [
         Text(f"{name}: {count}", style="bold yellow" if count else "")
         for name, count in counts.items()
     ]
-    # A refused connection or a timeout says nothing about how fast the target answers.
-    latencies = [
-        response.latency_ms
-        for response in run.responses
-        if response.error is None and response.latency_ms is not None
-    ]
-    if latencies:
-        p50, p95 = (_milliseconds(percentile(latencies, percent)) for percent in (50, 95))
-        lines.append(Text(f"Latency: p50 {p50}, p95 {p95} ({_count(len(latencies), 'answer')})"))
+    if summary.latency_p50_ms is not None and summary.latency_p95_ms is not None:
+        p50, p95 = _milliseconds(summary.latency_p50_ms), _milliseconds(summary.latency_p95_ms)
+        lines.append(Text(f"Latency: p50 {p50}, p95 {p95} ({_count(summary.answered, 'answer')})"))
     return lines
 
 
@@ -205,20 +194,8 @@ def _listing(title: str, lines: list[_Line], show_all: bool) -> list[Text]:
     return parts
 
 
-def _redactions(run: Run) -> list[str]:
-    """Say whose values were redacted, since that can change scores (D84)."""
-    lines = [
-        f"{name}'s value was redacted {'once' if count == 1 else f'{count} times'} "
-        "in the target's responses"
-        for name, count in run.meta.redactions.items()
-    ]
-    if lines:
-        lines.append("If a redacted value isn't a secret, add its name to redaction.ignore_env")
-    return lines
-
-
-def _average(values: list[float]) -> str:
-    return f"{sum(values) / len(values):.2f}" if values else "-"
+def _average(value: float | None) -> str:
+    return "-" if value is None else f"{value:.2f}"
 
 
 def _count(number: int, noun: str) -> str:

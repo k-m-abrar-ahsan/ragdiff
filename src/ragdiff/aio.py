@@ -28,11 +28,12 @@ async def _cancel(tasks: set[asyncio.Task[Any]]) -> None:
     await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def leave(code: int, running_calls: int) -> NoReturn:
-    """Exit with `code`, cutting off timed-out sync calls, which Python would wait for."""
-    if running_calls:
+def leave(code: int, running_calls: int, *, warn: bool = True) -> NoReturn:
+    """Exit with `code`, cutting off sync calls that still run, which Python would wait for."""
+    if running_calls and warn:
         calls = "call was" if running_calls == 1 else "calls were"
         typer.echo(f"Warning: {running_calls} timed-out {calls} still running", err=True)
+    if running_calls:
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(code)

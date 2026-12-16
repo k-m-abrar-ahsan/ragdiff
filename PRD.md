@@ -196,7 +196,7 @@ All commands via `typer`. Global flags: `--config PATH` (default `ragdiff.yaml`)
 | `ragdiff init` | M1 | Create `ragdiff.yaml` and `datasets/golden.jsonl` with 3 commented example cases (answerable, trick, must-refuse); add `.ragdiff/` to `.gitignore` (D86) |
 | `ragdiff validate [--ping]` | M1 | Validate config + dataset; print a summary (counts by type/lang); `--ping` also sends one question (D99) |
 | `ragdiff run --tag NAME [--only-tags t1,t2] [--no-judge] [--format console\|json] [--all]` | M1 (judge in M3) | Run dataset against target, store run |
-| `ragdiff show TAG [--format console\|json] [--all]` | M1 | Print a run's results |
+| `ragdiff show [TAG] [--format console\|json] [--all]` | M1 | Print a run's results; without TAG, list all runs |
 | `ragdiff compare BASE HEAD [--format console\|markdown\|json] [--fail-on regression\|any-change\|never]` | M2 | Compare two runs with verdicts |
 | `ragdiff review FILE` | M2 | Interactive terminal review: keep / edit / delete / skip per case |
 | `ragdiff capture --from LOG.jsonl` | M2 | Import real questions from logs into a draft file for review |
@@ -611,7 +611,7 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
   - environment variables whose name contains KEY, TOKEN, SECRET or PASSWORD, in any case, if the value has 8 or more characters. They are read at each call, so a `.env` file loaded by a Python target is covered.
 
   JSON, HTML and URL-escaped forms are recognised too. A secret that is changed in another way (decoded, shortened) is not. A Python function's original exception is never attached to ragdiff's errors, because it may contain secrets (see D85).
-- **D79. Planned for `ragdiff run` (M1 plan step 19):** if timed-out sync calls (D76) are still running when everything is saved and the report is printed, ragdiff warns ("1 timed-out call was still running") and exits immediately instead of waiting for them.
+- **D79. Stuck calls:** if timed-out sync calls (D76) are still running when everything is saved and the report is printed, ragdiff warns ("1 timed-out call was still running") and exits immediately instead of waiting for them.
 
 - **D84. Redaction is visible:** after a run, ragdiff warns for each variable whose value was redacted in the target's responses ("DB_PASSWORD's value was redacted 14 times…"), since that can change scores. `redaction.ignore_env` lists variables that are not redacted. Variables used in a secret header or in `judge.api_key` cannot be ignored.
 - **D85. `--verbose`** prints the redacted traceback of a Python target's exception to the console. It is never written to disk.
@@ -641,7 +641,7 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D93. Consoles without Bangla:** ragdiff never crashes on text the console can't encode. It prints a one-line hint (use Windows Terminal or `--format json`) and replaces the characters with "?".
 - **D94. Hard citation failures score 0** (extends D62): a citation whose chunk was not retrieved, or whose number or negation changed, scores 0, so the average agrees with the pass count. `detail` keeps the raw value as "similarity". This also applies to a quote below the threshold; one that is only dissimilar keeps its score.
 - **D95. Redactions are stored:** `redactions` in `meta.json` holds the name of each redacted variable and a count, never values, and `show` displays them. A secret typed into a header is listed as `target.headers.NAME`.
-- **D96. `--format json`** for `run` and `show` is approved, for step 19 of the M1 plan.
+- **D96. `--format json`** for `run` and `show` prints `run` (the contents of `meta.json`), `summary` and `cases` (every case with its checks; raw responses stay in `responses.jsonl`). It is written as UTF-8 bytes to stdout whatever the console's code page is, without `\u` escapes. Warnings and everything else go to stderr.
 
 ### 19.21 `init` and `validate` (§7)
 
@@ -649,6 +649,12 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D98. `validate`** prints the number of cases, counts by type and by language, how many have `expected_chunk_ids`, and how many are `must_refuse`. It warns if either of the last two is zero. Warnings don't change the exit code; errors exit 2.
 - **D99. `validate --ping`** sends the first case's question once and checks `answer`, `contexts` and `citations` separately, so every problem is reported at once with the `response_map` key to fix. A missing or malformed `answer`, or malformed `contexts` or `citations`, exits 2. Missing `contexts` or `citations` are only reported, with the checks that will be skipped, because the contract doesn't require them. Everything printed is redacted as strictly as error messages (D78), short secrets included. A stuck sync call is cut off as in D79.
 
-### 19.22 Still open
+### 19.22 `run` and `show` (§7)
+
+- **D100. `show` without a tag** lists finished runs, newest first: tag, creation time (UTC), case count, and PARTIAL with the tags if filtered. `show` never reads the config, so it works when the config is broken or missing.
+- **D101. `run`** ends with the run folder and "View again: ragdiff show TAG" (on stderr with `--format json`).
+- **D102. A run stopped with Ctrl+C** exits 2 and says where the finished cases are. `--verbose` and `--config` go before the command: `ragdiff --verbose run --tag base`.
+
+### 19.23 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

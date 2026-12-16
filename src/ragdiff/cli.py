@@ -3,6 +3,8 @@
 import os
 import sys
 from collections.abc import Iterable
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -18,11 +20,36 @@ from ragdiff.dataset.loader import Dataset, DatasetError, load_dataset
 from ragdiff.lang.wordlists import LanguageFileError
 from ragdiff.languages import Languages
 from ragdiff.redact import Redactor
-from ragdiff.report.console import make_console
+from ragdiff.report.console import make_console, print_run, print_runs
+from ragdiff.report.json import run_to_json, runs_to_json, write_json
+from ragdiff.report.summary import redaction_warnings
+from ragdiff.runner import STORE_FOLDER, CaseOutcome, Runner
 from ragdiff.scaffold import create_starter_files
+from ragdiff.store.runs import RunStore, StoreError
 from ragdiff.validation import coverage_warnings, ping, summarize
 
 _MAX_WARNINGS = 20
+
+
+class OutputFormat(StrEnum):
+    """How to print a run."""
+
+    CONSOLE = "console"
+    JSON = "json"
+
+
+@dataclass(frozen=True)
+class _Options:
+    """Options given before the command."""
+
+    config: Path
+    verbose: bool
+
+
+FormatOption = Annotated[OutputFormat, typer.Option("--format", help="How to print the results.")]
+AllOption = Annotated[
+    bool, typer.Option("--all", help="List every failure and error, not just the first 20.")
+]
 
 app = typer.Typer(
     name="ragdiff",
@@ -44,6 +71,10 @@ def main(
     config: Annotated[
         Path, typer.Option("--config", help="The config file. Other paths are relative to it.")
     ] = Path("ragdiff.yaml"),
+    verbose: Annotated[
+        bool,
+        typer.Option("--verbose", help="Also print tracebacks of a Python target's errors."),
+    ] = False,
     version: Annotated[
         bool,
         typer.Option(
@@ -56,9 +87,9 @@ def main(
 ) -> None:
     """Tell whether a RAG change is a real improvement, a real regression, or noise.
 
-    Example: ragdiff init, then ragdiff validate
+    Example: ragdiff init, then ragdiff validate, then ragdiff run --tag base
     """
-    context.obj = config
+    context.obj = _Options(config, verbose)
 
 
 @app.command()
@@ -67,7 +98,7 @@ def init(context: typer.Context) -> None:
 
     Example: ragdiff init
     """
-    path: Path = context.obj
+    path = _options(context).config
     console = make_console()
     try:
         for line in create_starter_files(path):
@@ -89,7 +120,7 @@ def validate(
 
     Example: ragdiff validate --ping
     """
-    path: Path = context.obj
+    path = _options(context).config
     console = make_console()
     config = _load_config(path)
     dataset = _load_dataset(config)
@@ -104,19 +135,127 @@ def validate(
         [*typed_secret_warnings(config), *coverage_warnings(dataset.cases), *dataset.warnings],
     )
     if ping_target:
-        _ping(console, path, config, dataset)
+        _ping(console, _options(context), config, dataset)
 
 
-def _ping(console: Console, path: Path, config: Config, dataset: Dataset) -> NoReturn:
+@app.command()
+def run(
+    context: typer.Context,
+    tag: Annotated[
+        str, typer.Option("--tag", help="A name for this run: letters, digits, '.', '_' and '-'.")
+    ],
+    only_tags: Annotated[
+        str | None,
+        typer.Option("--only-tags", help="Run only cases with one of these tags: t1,t2"),
+    ] = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace an earlier run with the same tag.")
+    ] = False,
+    no_judge: Annotated[
+        bool, typer.Option("--no-judge", help="Skip the LLM judge, which isn't available yet.")
+    ] = False,
+    output: FormatOption = OutputFormat.CONSOLE,
+    show_all: AllOption = False,
+) -> None:
+    """Ask the target every question, check the answers and save the run.
+
+    Failing checks still exit with 0. Exits with 2 if every case had an error.
+
+    Example: ragdiff run --tag base --no-judge
+    """
+    options = _options(context)
+    filters = None if only_tags is None else [t.strip() for t in only_tags.split(",") if t.strip()]
+    if filters == []:
+        raise typer.BadParameter("give at least one tag", param_hint="--only-tags")
+
+    messages = make_console(sys.stderr)
+    config = _load_config(options.config)
+    if config.judge.enabled and not no_judge:
+        _warn(messages, ["the judge isn't available yet, continuing without it"])
+    try:
+        runner = Runner(
+            config,
+            options.config,
+            os.environ,
+            tag=tag,
+            only_tags=filters or (),
+            overwrite=overwrite,
+        )
+    except (ConfigError, DatasetError, LanguageFileError, StoreError) as error:
+        _fail([str(error)], error.traceback if isinstance(error, ConfigError) else None, options)
+    _warn(messages, runner.dataset.warnings)
+
+    def print_tracebacks(outcome: CaseOutcome) -> None:
+        for traceback in outcome.tracebacks if options.verbose else ():
+            _say(messages, f"\nCase '{outcome.case.id}':\n{traceback}")
+
+    try:
+        report = run_async(runner.run(print_tracebacks))
+    except StoreError as error:
+        _print_errors([str(error)])
+        leave(2, runner.running_calls())
+    except KeyboardInterrupt:
+        saved = f" Finished cases are in {runner.folder}" if runner.folder else ""
+        _print_errors([f"stopped.{saved}"])
+        leave(2, runner.running_calls(), warn=False)
+
+    if output is OutputFormat.JSON:
+        write_json(run_to_json(report.run))
+        _warn(messages, [*report.warnings, *redaction_warnings(report.run.meta)])
+    else:
+        print_run(make_console(), report.run, report.warnings, show_all=show_all)
+    footer = messages if output is OutputFormat.JSON else make_console()
+    _say(footer, f"\nSaved in {runner.folder}\nView again: ragdiff show {tag}")
+    if report.all_failed:
+        _print_errors(["every case had an error"])
+    leave(2 if report.all_failed else 0, runner.running_calls())
+
+
+@app.command()
+def show(
+    context: typer.Context,
+    tag: Annotated[str | None, typer.Argument(help="Which run. Omit to list all runs.")] = None,
+    output: FormatOption = OutputFormat.CONSOLE,
+    show_all: AllOption = False,
+) -> None:
+    """Print a saved run, or list all runs, newest first.
+
+    Example: ragdiff show base
+    """
+    # The config isn't read, so old runs can be shown even if it is broken or gone.
+    store = RunStore(_options(context).config.parent / STORE_FOLDER)
+    console = make_console()
+    try:
+        if tag is not None:
+            saved = store.load(tag)
+            if output is OutputFormat.JSON:
+                write_json(run_to_json(saved))
+            else:
+                print_run(console, saved, show_all=show_all)
+            return
+        runs = [(meta, store.count_cases(meta)) for meta in reversed(store.list_runs())]
+    except StoreError as error:
+        _fail([str(error)])
+    if output is OutputFormat.JSON:
+        write_json(runs_to_json(runs))
+    elif runs:
+        print_runs(console, runs)
+    else:
+        _say(console, "No runs yet. Start one with: ragdiff run --tag NAME")
+
+
+def _ping(console: Console, options: _Options, config: Config, dataset: Dataset) -> NoReturn:
     redactor = Redactor(config, os.environ)
     try:
-        adapter = create_adapter(config, path.parent, os.environ, redactor)
+        adapter = create_adapter(config, options.config.parent, os.environ, redactor)
     except ConfigError as error:
-        _fail([str(error)])
+        _fail([str(error)], error.traceback, options)
     report = run_async(ping(adapter, config, dataset.cases[0], redactor))
     console.print()
     for line in report.lines(config):
         _say(console, line)
+    if options.verbose and report.traceback:
+        _say(make_console(sys.stderr), f"\n{report.traceback}")
     leave(0 if report.ok else 2, adapter.running_calls())
 
 
@@ -161,9 +300,22 @@ def _warn(console: Console, warnings: Iterable[str]) -> None:
         _say(console, f"... and {len(lines) - _MAX_WARNINGS} more warnings")
 
 
-def _fail(problems: Iterable[str]) -> NoReturn:
-    """Print errors and exit with code 2."""
+def _fail(
+    problems: Iterable[str], traceback: str | None = None, options: _Options | None = None
+) -> NoReturn:
+    """Print errors and exit with code 2. The traceback is shown only with --verbose."""
+    if traceback and options and options.verbose:
+        _say(make_console(sys.stderr), f"{traceback}\n")
+    _print_errors(problems)
+    raise typer.Exit(2)
+
+
+def _print_errors(problems: Iterable[str]) -> None:
     console = make_console(sys.stderr)
     for problem in problems:
         console.print(Text(f"Error: {problem}", style="bold red"), soft_wrap=True)
-    raise typer.Exit(2)
+
+
+def _options(context: typer.Context) -> _Options:
+    options: _Options = context.obj
+    return options
