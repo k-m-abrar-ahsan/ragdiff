@@ -606,6 +606,12 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
   JSON, HTML and URL-escaped forms are recognised too. A secret that is changed in another way (decoded, shortened) is not. A Python function's original exception and traceback are not shown, because they may contain secrets.
 - **D79. Planned for `ragdiff run` (M1 plan step 19):** if timed-out sync calls (D76) are still running when everything is saved and the report is printed, ragdiff warns ("1 timed-out call was still running") and exits immediately instead of waiting for them.
 
-### 19.18 Still open
+### 19.18 Run storage (§6.3)
+
+- **D80. Complete runs only:** a run is saved when it finishes, with `meta.json` written last. A folder without `meta.json` is an incomplete run and is ignored, so it doesn't occupy its tag.
+- **D81. `--overwrite`** deletes the old run only after the new one is saved, so a failed run never costs the old one. A tag that is in use is reported before the run starts.
+- **D82. Run ids in the same second:** if the folder name is taken, `-2`, `-3`, … is added to the run id (extends D19).
+
+### 19.19 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
