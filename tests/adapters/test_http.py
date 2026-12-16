@@ -11,7 +11,8 @@ import respx
 
 from ragdiff.adapters.base import TargetError, TargetReply
 from ragdiff.adapters.http import HttpAdapter
-from ragdiff.config import ConfigError, HttpTarget
+from ragdiff.config import Config, ConfigError, HttpTarget
+from ragdiff.redact import Redactor
 
 URL = "http://rag.test/ask"
 ANSWER = {"answer": "4 books"}
@@ -24,6 +25,11 @@ def target(**fields: Any) -> HttpTarget:
     return HttpTarget.model_validate({"type": "http", "url": URL, **fields})
 
 
+def adapter_for(target: HttpTarget, environ: dict[str, str]) -> HttpAdapter:
+    config = Config.model_validate({"dataset": "d.jsonl", "target": target})
+    return HttpAdapter(target, environ, Redactor(config, environ))
+
+
 def ask(
     question: str = "How many?",
     lang: str = "en",
@@ -31,7 +37,7 @@ def ask(
     **fields: Any,
 ) -> TargetReply:
     async def run() -> TargetReply:
-        async with HttpAdapter(target(**fields), environ or {}) as adapter:
+        async with adapter_for(target(**fields), environ or {}) as adapter:
             return await adapter.ask(question, lang)
 
     return asyncio.run(run())
@@ -415,10 +421,21 @@ def test_escaped_secret_in_an_error_body_is_redacted(body: str) -> None:
 
 
 @respx.mock
-def test_short_and_literal_header_values_are_redacted_in_error_bodies() -> None:
-    respx.post(URL).respond(500, text="got pin42 and literal-key")
-    message = error_for(headers={"A": "${PIN}", "B": "literal-key"}, environ={"PIN": "pin42"})
-    assert message == "target returned HTTP 500: got *** and ***"
+def test_harmless_headers_stay_readable_in_error_bodies() -> None:
+    respx.post(URL).respond(415, text=f"expected application/json v2, key {SECRET}")
+    headers = {**HEADERS, "Content-Type": "application/json", "X-Version": "v2"}
+    message = error_for(headers=headers, environ=ENV)
+    assert message == "target returned HTTP 415: expected application/json v2, key ***"
+
+
+@respx.mock
+def test_other_secrets_in_the_environment_are_redacted() -> None:
+    environ = {"OPENAI_API_KEY": SECRET}
+    route = respx.post(URL)
+    route.respond(500, text=f"openai rejected {SECRET}")
+    assert error_for(environ=environ) == "target returned HTTP 500: openai rejected ***"
+    route.respond(json={"answer": f"key {SECRET}"})
+    assert ask(environ=environ).raw == {"answer": "key ***"}
 
 
 @respx.mock
@@ -441,7 +458,7 @@ def test_url_credentials_are_not_in_errors() -> None:
 @pytest.mark.parametrize("bad", ["\n", "\r", "é", "\x00"])
 def test_value_that_cannot_be_a_header_is_rejected_without_showing_it(bad: str) -> None:
     with pytest.raises(ConfigError) as error:
-        HttpAdapter(target(headers=HEADERS), {"RAG_KEY": SECRET + bad})
+        adapter_for(target(headers=HEADERS), {"RAG_KEY": SECRET + bad})
     assert str(error.value) == (
         "target.headers.Authorization: value has a line break or a character not allowed in headers"
     )
@@ -450,10 +467,10 @@ def test_value_that_cannot_be_a_header_is_rejected_without_showing_it(bad: str) 
 
 def test_unset_variable_fails_when_the_adapter_is_created() -> None:
     with pytest.raises(ConfigError, match="RAG_KEY is not set"):
-        HttpAdapter(target(headers=HEADERS), {})
+        adapter_for(target(headers=HEADERS), {})
 
 
 def test_adapter_repr_hides_the_secret() -> None:
-    adapter = HttpAdapter(target(headers=HEADERS), ENV)
+    adapter = adapter_for(target(headers=HEADERS), ENV)
     assert SECRET not in repr(adapter)
     asyncio.run(adapter.aclose())

@@ -1,8 +1,10 @@
 import asyncio
+import json
 import sys
 import textwrap
 import threading
 import time
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -10,7 +12,8 @@ import pytest
 
 from ragdiff.adapters.base import TargetError, TargetReply
 from ragdiff.adapters.python import PythonAdapter
-from ragdiff.config import ConfigError, PythonTarget, load_config
+from ragdiff.config import Config, ConfigError, PythonTarget, load_config
+from ragdiff.redact import Redactor
 
 counter = iter(range(1000))
 
@@ -24,12 +27,25 @@ def restore_imports() -> Iterator[None]:
         del sys.modules[name]
 
 
-def adapter(folder: Path, code: str, name: str = "answer", timeout_s: float = 60) -> PythonAdapter:
+def adapter_for(
+    target: PythonTarget, folder: Path, environ: dict[str, str] | None = None
+) -> PythonAdapter:
+    config = Config.model_validate({"dataset": "d.jsonl", "target": target})
+    return PythonAdapter(target, folder, Redactor(config, environ or {}))
+
+
+def adapter(
+    folder: Path,
+    code: str,
+    name: str = "answer",
+    timeout_s: float = 60,
+    environ: dict[str, str] | None = None,
+) -> PythonAdapter:
     """Write `code` as a module in `folder` and load `name` from it."""
     module = f"user_rag_{next(counter)}"
     (folder / f"{module}.py").write_text(textwrap.dedent(code), encoding="utf-8")
     target = PythonTarget(type="python", callable=f"{module}:{name}", timeout_s=timeout_s)
-    return PythonAdapter(target, folder)
+    return adapter_for(target, folder, environ)
 
 
 def ask(adapter: PythonAdapter) -> TargetReply:
@@ -142,7 +158,7 @@ def test_import_is_relative_to_the_config_folder(
     config_path = Path("../project/ragdiff.yaml")
     target = load_config(config_path).target
     assert isinstance(target, PythonTarget)
-    rag = PythonAdapter(target, config_path.parent)
+    rag = adapter_for(target, config_path.parent)
     monkeypatch.chdir(tmp_path)
     assert ask(rag).response.answer == "config folder"
 
@@ -165,7 +181,7 @@ def test_bad_callable_is_a_config_error(tmp_path: Path, callable_path: str, expe
     (tmp_path / "exits.py").write_text("import sys; sys.exit(3)")
     (tmp_path / "plain.py").write_text("VALUE = 1")
     with pytest.raises(ConfigError) as error:
-        PythonAdapter(PythonTarget(type="python", callable=callable_path), tmp_path)
+        adapter_for(PythonTarget(type="python", callable=callable_path), tmp_path)
     assert str(error.value).startswith(f"target.callable: {expected}")
 
 
@@ -260,3 +276,35 @@ def test_sync_timeout_reports_at_once_and_the_call_finishes_in_the_background(
 
     asyncio.run(run())
     assert module.finished.wait(10)
+
+
+# Secrets
+
+SECRET = "s3cr3t-value-123"
+ENV = {"OPENAI_API_KEY": SECRET}
+
+
+@pytest.mark.parametrize("prefix", ["", "async "])
+def test_secret_in_an_exception_is_redacted(tmp_path: Path, prefix: str) -> None:
+    body = f"raise ValueError('x' * 190 + ' bad key {SECRET}')"
+    rag = adapter(tmp_path, f"{prefix}def answer(q, l): {body}", environ=ENV)
+    with pytest.raises(TargetError) as error:
+        ask(rag)
+    # The original exception and the source line in its traceback contain the secret too.
+    shown = "".join(traceback.format_exception(error.value)) + repr(error.value.__context__)
+    assert "callable raised ValueError" in shown
+    assert "s3cr" not in shown
+
+
+def test_secret_in_a_result_is_redacted(tmp_path: Path) -> None:
+    code = f"def answer(q, l): return {{'answer': 'a {SECRET}', 'debug': {{'env': ['{SECRET}']}}}}"
+    reply = ask(adapter(tmp_path, code, environ=ENV))
+    assert reply.response.answer == "a ***"
+    assert json.loads(json.dumps(reply.raw)) == {"answer": "a ***", "debug": {"env": ["***"]}}
+
+
+def test_secret_in_an_import_error_is_redacted(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError) as error:
+        adapter(tmp_path, f"raise ValueError('bad key {SECRET}')", environ=ENV)
+    assert str(error.value).endswith("ValueError: bad key ***")
+    assert SECRET not in "".join(traceback.format_exception(error.value))

@@ -583,8 +583,8 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 ### 19.15 HTTP adapter (§6.2, §6.4)
 
-- **D69. Failed requests:** error messages and logs never include header values or a dump of the request. Messages are never copied from httpx, since its errors can repeat headers. URLs are reduced to host and port. The first 200 characters of the target's error response are shown ("target returned HTTP 500: KeyError: 'question'") after removing every header value, of any length, including its JSON, HTML and URL-escaped forms. A secret that the target changes in another way (decoded, shortened) cannot be recognised.
-- **D70. Secrets in responses:** if the target repeats a secret header variable in its response, it is replaced with `***` before scoring and storage. Values under 8 characters are left alone, because removing them could damage real answers.
+- **D69. Failed requests:** error messages and logs never include header values or a dump of the request. Messages are never copied from httpx, since its errors can repeat headers. URLs are reduced to host and port. The first 200 characters of the target's error response are shown ("target returned HTTP 500: KeyError: 'question'") after redaction (D78).
+- **D70. Secrets in responses:** if the target repeats a secret (D78) in a successful response, it is replaced with `***` before scoring and storage. Values under 8 characters are left alone, because removing them could damage real answers.
 - **D71. Redirects** are followed only within the same origin (scheme, host and port), or from http to https on the same host with default ports (80 → 443), at most 5 times. Any other redirect is an error naming the address, so headers never reach another host. The method and body are kept, except after a 303, which is followed with `GET`.
 - **D73. Requests:** `timeout_s` limits the whole request, including redirects. `GET` sends `body` as query parameters.
 - **D72. Responses:** whole-number chunk ids are accepted and turned into text. Any other unexpected shape is an error on that case, naming the field and the setting to fix.
@@ -593,9 +593,19 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 - **D74. Import:** `target.callable` is imported relative to the config file's folder, like file paths, not the current working directory. `module:object.method` works too. A callable that can't be imported is a config error (exit 2).
 - **D75. Calling:** sync functions run through `asyncio.to_thread`, so `concurrency` applies to them. Async functions are awaited. An exception in the function, including `SystemExit`, is an error on that case only.
-- **D76. Timeout:** `timeout_s` applies to Python callables too. An async call is cancelled. A sync call can't be killed: the case is reported as timed out, and the call finishes in the background. Until then it occupies one of Python's worker threads, and ragdiff can't exit before it finishes.
+- **D76. Timeout:** `timeout_s` applies to Python callables too. An async call is cancelled. A sync call can't be killed: the case is reported as timed out, and the call finishes in the background. Until then it occupies one of Python's worker threads, and Python can't exit before it finishes (see D79).
 - **D77. Storage:** values that aren't JSON (paths, dates, objects) are stored as text.
 
-### 19.17 Still open
+### 19.17 Redaction and stuck calls
+
+- **D78. What is redacted**, as `***`, in error messages and stored responses, for both target types:
+  - environment variables referenced in the config as `${VAR}` (any length in error messages, D70 in responses);
+  - values of `target.headers` whose name contains cookie, key, token, secret, password or auth (so also `Authorization`), in any case, and their parts of 8 or more characters, such as the token after "Bearer" (same length rules). Other static headers (`Accept`, `Content-Type`, `X-Version`) stay readable;
+  - environment variables whose name contains KEY, TOKEN, SECRET or PASSWORD, in any case, if the value has 8 or more characters. They are read at each call, so a `.env` file loaded by a Python target is covered.
+
+  JSON, HTML and URL-escaped forms are recognised too. A secret that is changed in another way (decoded, shortened) is not. A Python function's original exception and traceback are not shown, because they may contain secrets.
+- **D79. Planned for `ragdiff run` (M1 plan step 19):** if timed-out sync calls (D76) are still running when everything is saved and the report is printed, ragdiff warns ("1 timed-out call was still running") and exits immediately instead of waiting for them.
+
+### 19.18 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

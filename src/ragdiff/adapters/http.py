@@ -6,24 +6,22 @@ original exception isn't attached to them. Error bodies are shown only after red
 """
 
 import asyncio
-import html
 import json
 import re
 from collections.abc import Mapping
 from http import HTTPStatus
 from types import TracebackType
 from typing import Any, Self
-from urllib.parse import quote
 
 import httpx
 
 from ragdiff.adapters.base import MissingFieldError, TargetError, TargetReply, shorten
 from ragdiff.adapters.mapping import map_response
-from ragdiff.config import ConfigError, HttpTarget, expand_headers, secret_values
+from ragdiff.config import ConfigError, HttpTarget, expand_headers
+from ragdiff.redact import Redactor
 
 _PLACEHOLDER = re.compile(r"\{(question|lang)\}")
 _HEADER_VALUE = re.compile(r"[\t\x20-\x7e]*")
-_REDACTED = "***"
 _MAX_REDIRECTS = 5
 _REDIRECTS = {301, 302, 303, 307, 308}
 _HINTS = {401: " (check target.headers)", 403: " (check target.headers)"}
@@ -32,10 +30,10 @@ _HINTS = {401: " (check target.headers)", 403: " (check target.headers)"}
 class HttpAdapter:
     """Sends each question as one HTTP request. Use as an async context manager."""
 
-    def __init__(self, target: HttpTarget, environ: Mapping[str, str]) -> None:
+    def __init__(self, target: HttpTarget, environ: Mapping[str, str], redactor: Redactor) -> None:
         """Expand the headers. Raises `ConfigError` if one can't be used."""
         self._target = target
-        self._secrets = secret_values(target.headers.values(), environ)
+        self._redactor = redactor
         headers = {}
         for name, secret in expand_headers(target.headers, environ).items():
             headers[name] = secret.get_secret_value()
@@ -45,9 +43,6 @@ class HttpAdapter:
                     f"target.headers.{name}: value has a line break or a character "
                     "not allowed in headers"
                 )
-        self._error_secrets = _with_escaped_forms(
-            {*headers.values(), *secret_values(target.headers.values(), environ, min_length=1)}
-        )
         self._client = httpx.AsyncClient(headers=headers, timeout=target.timeout_s)
 
     async def __aenter__(self) -> Self:
@@ -82,7 +77,7 @@ class HttpAdapter:
         if not valid:
             raise TargetError("target response is not valid JSON")
 
-        data = self._redact(data)
+        data = self._redactor.data(data)
         try:
             return TargetReply(map_response(data, self._target.response_map), data)
         except MissingFieldError as error:
@@ -132,7 +127,7 @@ class HttpAdapter:
         )
         if same_origin or upgrade:
             return new.copy_with(username=url.username, password=url.password), ""
-        place = self._redact_error(f"{new.scheme}://{_address(new)}")
+        place = self._redactor.error(f"{new.scheme}://{_address(new)}")
         return None, (
             f"target redirected to a different address, {place}, which is not followed "
             "(set target.url to the final address if you trust it)"
@@ -142,7 +137,7 @@ class HttpAdapter:
         status = response.status_code
         hint = _HINTS.get(status, "")
         # Redact before cutting, which could leave part of a secret.
-        text = shorten(self._redact_error(response.text))
+        text = shorten(self._redactor.error(response.text))
         if text:
             return f"target returned HTTP {status}{hint}: {text}"
         try:
@@ -150,24 +145,6 @@ class HttpAdapter:
         except ValueError:
             phrase = ""
         return f"target returned HTTP {status}{phrase}{hint}"
-
-    def _redact_error(self, text: str) -> str:
-        """Remove every header value. Stricter than `_redact`: no answer can be damaged here."""
-        for secret in self._error_secrets:
-            text = text.replace(secret, _REDACTED)
-        return text
-
-    def _redact(self, data: Any) -> Any:
-        """Remove secrets that the target repeated in its response."""
-        if isinstance(data, str):
-            for secret in self._secrets:
-                data = data.replace(secret, _REDACTED)
-            return data
-        if isinstance(data, list):
-            return [self._redact(item) for item in data]
-        if isinstance(data, dict):
-            return {self._redact(key): self._redact(value) for key, value in data.items()}
-        return data
 
 
 def _fill(template: Any, values: Mapping[str, str]) -> Any:
@@ -189,11 +166,3 @@ def _query_value(value: Any) -> str:
 def _address(url: httpx.URL) -> str:
     """Return host and port only, since a URL may contain a password or key."""
     return f"{url.host}:{url.port}" if url.port else url.host
-
-
-def _with_escaped_forms(values: set[str]) -> list[str]:
-    """Add each value as JSON, HTML and URLs would show it. Longest first."""
-    forms = set()
-    for value in values:
-        forms |= {value, json.dumps(value)[1:-1], html.escape(value), quote(value, safe="")}
-    return sorted(forms - {""}, key=len, reverse=True)
