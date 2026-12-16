@@ -134,9 +134,8 @@ class Runner:
             await asyncio.gather(*tasks, return_exceptions=True)
             await self._adapter.aclose()
         duration_s = round(time.perf_counter() - started, 3)
-        run = writer.finish((case.id for case in self.cases), duration_s)
-        warnings = [*typed_secret_warnings(self._config), *self._redactor.warnings()]
-        return RunReport(run, outcomes, warnings)
+        run = writer.finish((case.id for case in self.cases), duration_s, self._redactor.counts)
+        return RunReport(run, outcomes, typed_secret_warnings(self._config))
 
     async def _run_case(self, case: GoldenCase) -> CaseOutcome:
         reply: TargetReply | None = None

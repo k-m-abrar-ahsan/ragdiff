@@ -91,7 +91,7 @@ def mixed_run() -> Run:
 
 
 def test_whole_report() -> None:
-    assert show(mixed_run(), "DB_PASSWORD's value was redacted") == (
+    assert show(mixed_run(), "Something to know") == (
         "Run base: 4 cases in 12.3 s, dataset 3f2a91bc\n"
         "\n"
         "Check        Passed   Failed   Skipped   Average score\n"
@@ -122,7 +122,7 @@ def test_whole_report() -> None:
         "    boss  check crashed: ZeroDivisionError\n"
         "\n"
         "Warnings\n"
-        "  DB_PASSWORD's value was redacted\n"
+        "  Something to know\n"
     )
 
 
@@ -171,6 +171,16 @@ def test_latency_units() -> None:
 def test_percentile(values: list[float], p50: float, p95: float) -> None:
     assert percentile(values, 50) == pytest.approx(p50)
     assert percentile(values, 95) == pytest.approx(p95)
+
+
+def test_stored_redactions_are_shown() -> None:
+    run = run_of((answered("a"), []), redactions={"DB_PASSWORD": 14, "RAG_KEY": 1})
+    assert show(run).endswith(
+        "Warnings\n"
+        "  DB_PASSWORD's value was redacted 14 times in the target's responses\n"
+        "  RAG_KEY's value was redacted once in the target's responses\n"
+        "  If a redacted value isn't a secret, add its name to redaction.ignore_env\n"
+    )
 
 
 # Long lists

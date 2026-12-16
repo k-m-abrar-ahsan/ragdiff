@@ -99,26 +99,21 @@ def test_redactions_in_responses_are_counted_per_variable() -> None:
     )
     redact.response({"answer": "postgres and postgres", "n": ["postgres"]})
     redact.response({"answer": f"Bearer {LONG}"})
-    assert redact.warnings() == [
-        "DB_PASSWORD's value was redacted 3 times in the target's responses "
-        "(not a secret? add it to redaction.ignore_env)",
-        "A_KEY's value was redacted once in the target's responses",
-    ]
+    assert redact.counts == {"DB_PASSWORD": 3, "A_KEY": 1}
+    assert list(redact.counts) == ["DB_PASSWORD", "A_KEY"]
 
 
 def test_errors_and_other_data_are_not_counted() -> None:
     redact = redactor({"A_KEY": LONG})
     redact.error(LONG)
     redact.data(LONG)
-    assert redact.warnings() == []
+    assert redact.counts == {}
 
 
 def test_static_header_is_named_by_its_setting() -> None:
     redact = redactor({}, headers={"X-Api-Key": LONG})
     redact.response(LONG)
-    assert redact.warnings() == [
-        "target.headers.X-Api-Key's value was redacted once in the target's responses"
-    ]
+    assert redact.counts == {"target.headers.X-Api-Key": 1}
 
 
 def test_ignored_variables_are_not_redacted() -> None:

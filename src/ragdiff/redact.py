@@ -15,7 +15,6 @@ from ragdiff.config import (
     HttpTarget,
     expand_secret,
     referenced_variables,
-    secret_settings,
 )
 
 _REDACTED = "***"
@@ -39,7 +38,6 @@ class Redactor:
         self._environ = environ
         self._referenced = referenced_variables(config.model_dump_json())
         self._ignored = {name.lower() for name in config.redaction.ignore_env}
-        self._required = secret_settings(config.target, config.judge)
         headers = config.target.headers if isinstance(config.target, HttpTarget) else {}
         self._headers = {
             name: template for name, template in headers.items() if SECRET_HEADER.search(name)
@@ -55,19 +53,16 @@ class Redactor:
         return _replace_all(data, self._secrets(_MIN_LENGTH), Counter())
 
     def response(self, data: Any) -> Any:
-        """Redact like `data`, and count what was removed for `warnings`."""
+        """Redact like `data`, and count what was removed in `counts`."""
         return _replace_all(data, self._secrets(_MIN_LENGTH), self._counts)
 
-    def warnings(self) -> list[str]:
-        """Say which variables were redacted in responses, since that can change scores."""
-        lines = []
-        for name, count in sorted(self._counts.items(), key=lambda item: (-item[1], item[0])):
-            times = "once" if count == 1 else f"{count} times"
-            line = f"{name}'s value was redacted {times} in the target's responses"
-            if name in self._environ and name not in self._required:
-                line += " (not a secret? add it to redaction.ignore_env)"
-            lines.append(line)
-        return lines
+    @property
+    def counts(self) -> dict[str, int]:
+        """How often each variable's value was removed from responses, most often first.
+
+        Holds names only, never values. A secret typed into a header is named by its setting.
+        """
+        return dict(sorted(self._counts.items(), key=lambda item: (-item[1], item[0])))
 
     def _secrets(self, min_length: int) -> _Secrets:
         values: _Secrets = {}

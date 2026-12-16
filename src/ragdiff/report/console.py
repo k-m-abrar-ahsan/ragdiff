@@ -1,4 +1,4 @@
-"""Print a run in the terminal (PRD §12, D90-D93)."""
+"""Print a run in the terminal (PRD §12, D90-D95)."""
 
 import io
 import sys
@@ -115,6 +115,7 @@ def _build(run: Run, warnings: list[str], show_all: bool) -> list[Text | Table]:
     ]
     parts += _listing(f"Errors: {len(errors)}", errors, show_all)
 
+    warnings = [*warnings, *_redactions(run)]
     if warnings:
         parts += [Text(), Text("Warnings", style="bold yellow")]
         parts += [Text(f"  {warning}") for warning in warnings]
@@ -202,6 +203,18 @@ def _listing(title: str, lines: list[_Line], show_all: bool) -> list[Text]:
     if hidden:
         parts.append(Text(f"  ... and {hidden} more (use --all)", style="dim"))
     return parts
+
+
+def _redactions(run: Run) -> list[str]:
+    """Say whose values were redacted, since that can change scores (D84)."""
+    lines = [
+        f"{name}'s value was redacted {'once' if count == 1 else f'{count} times'} "
+        "in the target's responses"
+        for name, count in run.meta.redactions.items()
+    ]
+    if lines:
+        lines.append("If a redacted value isn't a secret, add its name to redaction.ignore_env")
+    return lines
 
 
 def _average(values: list[float]) -> str:

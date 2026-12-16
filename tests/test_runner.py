@@ -354,10 +354,7 @@ def test_secrets_never_reach_disk_and_are_reported(project: Project) -> None:
     for secret in ("rag-s3cr3t-123", "typed-s3cr3t", "postgres-pw"):
         assert secret not in stored
     assert "Bearer ${RAG_KEY}" in stored
-    assert report.warnings[0].startswith("target.headers.X-Api-Key has a secret typed into")
-    assert [line.split("'s value was ")[0] for line in report.warnings[1:]] == [
-        "DB_PASSWORD",
-        "RAG_KEY",
-        "target.headers.X-Api-Key",
-    ]
-    assert "redacted 2 times" in report.warnings[1]
+    (warning,) = report.warnings
+    assert warning.startswith("target.headers.X-Api-Key has a secret typed into")
+    counts = project.store.load("base").meta.redactions
+    assert counts == {"DB_PASSWORD": 2, "RAG_KEY": 2, "target.headers.X-Api-Key": 2}

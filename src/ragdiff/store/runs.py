@@ -8,7 +8,7 @@ import json
 import re
 import shutil
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC
@@ -52,6 +52,7 @@ class RunInfo(_Record):
     judge_model: str | None = None
     prompt_versions: dict[str, str] = {}
     duration_s: float | None = None
+    redactions: dict[str, int] = {}  # names and counts, never values
 
 
 class RunMeta(RunInfo):
@@ -193,7 +194,12 @@ class RunWriter:
         except OSError as error:
             raise self._failure(error) from error
 
-    def finish(self, order: Iterable[str], duration_s: float | None = None) -> Run:
+    def finish(
+        self,
+        order: Iterable[str],
+        duration_s: float | None = None,
+        redactions: Mapping[str, int] | None = None,
+    ) -> Run:
         """Sort the cases into `order`, then make the run visible in one step.
 
         Earlier runs with the same tag are deleted only after that.
@@ -201,7 +207,8 @@ class RunWriter:
         position = {case_id: index for index, case_id in enumerate(order)}
         self._responses.sort(key=lambda record: position[record.case_id])
         self._results.sort(key=lambda record: position[record.case_id])
-        self.meta = self.meta.model_copy(update={"duration_s": duration_s})
+        extra = {"duration_s": duration_s, "redactions": dict(redactions or {})}
+        self.meta = self.meta.model_copy(update=extra)
         replaced = self._store._tagged(self.meta.tag)
         try:
             _replace_file(self.folder / _RESPONSES, _to_lines(self._responses))

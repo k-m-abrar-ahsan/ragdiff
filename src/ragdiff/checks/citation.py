@@ -18,7 +18,9 @@ def check_citations(
 ) -> CheckResult:
     """Pass if every cited chunk was retrieved and contains its quote.
 
-    The score is the lowest match among the citations; `detail` lists them all.
+    The score is the lowest match among the citations; `detail` lists them all. A citation
+    that breaks a hard rule (chunk not retrieved, number or negation changed) scores 0, and
+    its detail keeps the similarity (D94).
     """
     if not response.citations:
         return skipped(NAME, "target returned no citations")
@@ -68,9 +70,10 @@ def _check_one(
     best = max(matches, key=lambda match: (is_good(match) and not match.problems, match.score))
 
     changes = f" ({', '.join(best.changes)})" if best.changes else ""
-    if not is_good(best):
-        return False, best.score, f"quote not found, match {best.score:.2f}{changes}"
+    similarity = f"similarity {best.score:.2f}{changes}"
+    found = "quote altered" if is_good(best) else "quote not found"
     if best.problems:
-        problems = ", ".join(best.problems)
-        return False, best.score, f"quote altered, {problems}, match {best.score:.2f}{changes}"
+        return False, 0.0, f"{found}, {', '.join(best.problems)}, {similarity}"
+    if not is_good(best):
+        return False, best.score, f"{found}, {similarity}"
     return True, best.score, f"quote match {best.score:.2f}{changes}"

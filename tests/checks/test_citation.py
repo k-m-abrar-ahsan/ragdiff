@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import pytest
@@ -208,7 +209,8 @@ def test_one_bad_citation_fails_the_case_and_every_score_is_reported() -> None:
     result = check(("en", "returned within 14 days"), ("other", None), ("en", "66"))
     assert (result.status, result.score) == (FAIL, 0.0)
     assert result.detail == (
-        "en: quote match 1.00; other: cited chunk not retrieved; en: quote not found, match 0.00"
+        "en: quote match 1.00; other: cited chunk not retrieved; "
+        "en: quote not found, similarity 0.00"
     )
 
 
@@ -393,3 +395,32 @@ def test_known_limitation_prefix_negation_passes_but_is_shown() -> None:
     result = check(("x", source.replace("বৈধ", "অবৈধ")), contexts=[Context(id="x", text=source)])
     assert result.status is PASS
     assert '"বৈধ" → "অবৈধ"' in result.detail
+
+
+@pytest.mark.parametrize(
+    ("chunk", "quote"),
+    [
+        ("The late fee for each book is 50 taka per day.", "late fee for each book is 500 taka"),
+        ("Members may not borrow any reference books.", "Members may borrow any reference books"),
+        ("প্রতিদিন ৩ টাকা বিলম্ব ফি দিতে হয়।", "প্রতিদিন ৩০ টাকা বিলম্ব ফি দিতে হয়"),
+    ],
+)
+def test_hard_rule_failure_scores_zero_and_keeps_the_similarity(chunk: str, quote: str) -> None:
+    case = GoldenCase(id="c1", question="?")
+    response = TargetResponse(
+        answer="a",
+        contexts=[Context(id="a", text=chunk)],
+        citations=[Citation(chunk_id="a", quote=quote)],
+    )
+    result = check_citations(case, response, default_registry(), CitationConfig())
+    assert (result.status, result.score) == (CheckStatus.FAIL, 0.0)
+    assert "doesn't match the source" in result.detail
+    similarity = re.search(r"similarity (\d\.\d\d)", result.detail)
+    assert similarity is not None and float(similarity[1]) > 0.8
+
+
+def test_quote_that_is_only_dissimilar_keeps_its_score() -> None:
+    result = check(("en", "Each book should come back inside 14 days, please."))
+    assert result.status is FAIL
+    assert result.score is not None and 0 < result.score < 0.9
+    assert "quote not found, similarity 0." in result.detail

@@ -109,7 +109,7 @@ Validation: pydantic v2 model. Unknown fields → warning, not error.
   runs/<run_id>/
     meta.json          # tag, created_at, git_sha (if any), dataset_path, dataset_hash,
                        # config_hash, config, config_files,
-                       # ragdiff_version, filters, duration_s,
+                       # ragdiff_version, filters, duration_s, redactions,
                        # judge model + prompt versions
     responses.jsonl    # raw target response per case (+ latency_ms, error)
     results.jsonl      # one line per case: check results + judge scores per repeat
@@ -195,8 +195,8 @@ All commands via `typer`. Global flags: `--config PATH` (default `ragdiff.yaml`)
 |---|---|---|
 | `ragdiff init` | M1 | Create `ragdiff.yaml` and `datasets/golden.jsonl` with 3 commented example cases (answerable, trick, must-refuse); add `.ragdiff/` to `.gitignore` (D86) |
 | `ragdiff validate` | M1 | Validate config + dataset; print a summary (counts by type/lang) |
-| `ragdiff run --tag NAME [--only-tags t1,t2] [--no-judge]` | M1 (judge in M3) | Run dataset against target, store run |
-| `ragdiff show TAG` | M1 | Print a run's results |
+| `ragdiff run --tag NAME [--only-tags t1,t2] [--no-judge] [--format console\|json] [--all]` | M1 (judge in M3) | Run dataset against target, store run |
+| `ragdiff show TAG [--format console\|json] [--all]` | M1 | Print a run's results |
 | `ragdiff compare BASE HEAD [--format console\|markdown\|json] [--fail-on regression\|any-change\|never]` | M2 | Compare two runs with verdicts |
 | `ragdiff review FILE` | M2 | Interactive terminal review: keep / edit / delete / skip per case |
 | `ragdiff capture --from LOG.jsonl` | M2 | Import real questions from logs into a draft file for review |
@@ -233,7 +233,7 @@ For each citation:
    - every number in the quote must appear in the matched text (D63);
    - the quote and the matched text must have the same number of negations (D64).
 4. If the quote and the matched text are not identical, `detail` shows the words that differ (D66).
-- Case passes if all citations pass. Report the per-citation match score.
+- Case passes if all citations pass. Report the per-citation match score, which is 0 when a hard rule fails (D94).
 
 ### 8.3 Refusal
 1. Split the answer into sentences and remove boilerplate (language-aware, normalized): openers such as "Sorry", "দুঃখিত", "I'm afraid", and closers such as "Please contact…", "আরও তথ্যের জন্য… যোগাযোগ করুন", "consult a lawyer".
@@ -635,12 +635,14 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 ### 19.20 Console report for one run (§12)
 
-- **D90. Contents:** a header (tag, case count, duration, short dataset hash), a "PARTIAL RUN (--only-tags …)" banner when filtered, a table per check (passed, failed, skipped, average score, plus averages of recall@k and mrr@k), counts of target errors, ambiguous partials, empty answers and crashed checks (shown even when 0), latency, failing cases, errors and warnings. It uses stored data only, so `show` prints the same report, except for redaction warnings, which are not stored. `duration_s` is added to `meta.json` for this.
+- **D90. Contents:** a header (tag, case count, duration, short dataset hash), a "PARTIAL RUN (--only-tags …)" banner when filtered, a table per check (passed, failed, skipped, average score, plus averages of recall@k and mrr@k), counts of target errors, ambiguous partials, empty answers and crashed checks (shown even when 0), latency, failing cases, errors and warnings. It uses stored data only, so `show` prints the same report. `duration_s` is added to `meta.json` for this.
 - **D91. Latency:** p50 and p95 of the stored `latency_ms`, over the cases the target answered. Failed requests are left out, since a refused connection or a timeout says nothing about speed.
 - **D92. Long lists:** at most 20 failures (sorted by check) and 20 errors are listed; `--all` lists everything. Details are cut to about 200 characters either way; `results.jsonl` has the full text.
 - **D93. Consoles without Bangla:** ragdiff never crashes on text the console can't encode. It prints a one-line hint (use Windows Terminal or `--format json`) and replaces the characters with "?".
+- **D94. Hard citation failures score 0** (extends D62): a citation whose chunk was not retrieved, or whose number or negation changed, scores 0, so the average agrees with the pass count. `detail` keeps the raw value as "similarity". This also applies to a quote below the threshold; one that is only dissimilar keeps its score.
+- **D95. Redactions are stored:** `redactions` in `meta.json` holds the name of each redacted variable and a count, never values, and `show` displays them. A secret typed into a header is listed as `target.headers.NAME`.
+- **D96. `--format json`** for `run` and `show` is approved, for step 19 of the M1 plan.
 
 ### 19.21 Still open
 
-- `--format json` for `run` and `show`: the hint in D93 recommends it, but §7 only has `--format` on `compare` (M2).
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

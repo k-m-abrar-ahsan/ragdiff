@@ -108,6 +108,7 @@ def test_layout_on_disk(store: RunStore) -> None:
         "judge_model",
         "prompt_versions",
         "duration_s",
+        "redactions",
     }
     lines = (folder / "responses.jsonl").read_bytes().split(b"\n")
     assert len(lines) == 3 and lines[-1] == b""
