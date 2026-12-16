@@ -195,8 +195,8 @@ All commands via `typer`. Global flags: `--config PATH` (default `ragdiff.yaml`)
 |---|---|---|
 | `ragdiff init` | M1 | Create `ragdiff.yaml` and `datasets/golden.jsonl` with 3 commented example cases (answerable, trick, must-refuse); add `.ragdiff/` to `.gitignore` (D86) |
 | `ragdiff validate [--ping]` | M1 | Validate config + dataset; print a summary (counts by type/lang); `--ping` also sends one question (D99) |
-| `ragdiff run --tag NAME [--only-tags t1,t2] [--no-judge] [--format console\|json] [--all]` | M1 (judge in M3) | Run dataset against target, store run |
-| `ragdiff show [TAG] [--format console\|json] [--all]` | M1 | Print a run's results; without TAG, list all runs |
+| `ragdiff run --tag NAME [--only-tags t1,t2] [--no-judge] [--format console\|json] [-o FILE] [--all]` | M1 (judge in M3) | Run dataset against target, store run |
+| `ragdiff show [TAG] [--format console\|json] [-o FILE] [--all]` | M1 | Print a run's results; without TAG, list all runs |
 | `ragdiff compare BASE HEAD [--format console\|markdown\|json] [--fail-on regression\|any-change\|never]` | M2 | Compare two runs with verdicts |
 | `ragdiff review FILE` | M2 | Interactive terminal review: keep / edit / delete / skip per case |
 | `ragdiff capture --from LOG.jsonl` | M2 | Import real questions from logs into a draft file for review |
@@ -653,7 +653,9 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 - **D100. `show` without a tag** lists finished runs, newest first: tag, creation time (UTC), case count, and PARTIAL with the tags if filtered. `show` never reads the config, so it works when the config is broken or missing.
 - **D101. `run`** ends with the run folder and "View again: ragdiff show TAG" (on stderr with `--format json`).
-- **D102. A run stopped with Ctrl+C** exits 2 and says where the finished cases are. `--verbose` and `--config` go before the command: `ragdiff --verbose run --tag base`.
+- **D102. A run stopped with Ctrl+C** exits 2 and says where the finished cases are. `--config` goes before the command; `--verbose` works before or after it.
+- **D103. `--output FILE` (`-o`)** with `--format json` writes the JSON to a file as UTF-8, so the shell can't re-encode it (PowerShell 5.1 does when redirecting with `>`). The path is relative to the current folder and an existing file is replaced. Using it without `--format json`, or with a folder that doesn't exist, exits 2 before anything runs. If writing fails later, the run is still saved and the exit code is 2.
+- **D104. Test speed:** coverage comes before speed. The whole suite should stay under 30 s; if needed, slow tests get `@pytest.mark.slow`, and CI always runs everything.
 
 ### 19.23 Still open
 

@@ -3,6 +3,7 @@
 import json
 import sys
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 from ragdiff.report.summary import summarize_run
@@ -46,10 +47,14 @@ def runs_to_json(runs: list[tuple[RunMeta, int]]) -> dict[str, Any]:
     }
 
 
-def write_json(data: dict[str, Any]) -> None:
-    """Write UTF-8 to standard output, whatever the console's code page is."""
+def write_json(data: dict[str, Any], file: Path | None = None) -> None:
+    """Write UTF-8 to a file or standard output, whatever the console's code page is."""
     text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    sys.stdout.flush()
     # Half of a surrogate pair can't be UTF-8. Its backslash form is a valid JSON escape.
-    sys.stdout.buffer.write(text.encode("utf-8", "backslashreplace"))
+    content = text.encode("utf-8", "backslashreplace")
+    if file is not None:
+        file.write_bytes(content)
+        return
+    sys.stdout.flush()
+    sys.stdout.buffer.write(content)
     sys.stdout.buffer.flush()

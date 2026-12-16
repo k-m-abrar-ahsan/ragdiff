@@ -174,6 +174,15 @@ def test_verbose_prints_tracebacks_to_stderr_only() -> None:
     assert "Traceback" not in loud.stdout + stored()
 
 
+def test_verbose_works_before_and_after_every_command() -> None:
+    write(PYTHON_TARGET, "def answer(q, l): raise KeyError('question')")
+    for n, args in enumerate((["--verbose", "run"], ["run", "--verbose"])):
+        assert "Traceback" in run(*args, "--tag", f"t{n}", code=2).stderr
+    assert "Traceback" in run("validate", "--ping", "--verbose", code=2).stderr
+    run("show", "t0", "--verbose")
+    run("init", "--verbose")
+
+
 def test_verbose_import_error() -> None:
     write(PYTHON_TARGET, "raise ValueError('bad setup')")
     assert "Traceback" not in run("run", "--tag", "a", code=2).stderr
@@ -220,9 +229,10 @@ def test_json_warnings_go_to_stderr(monkeypatch: pytest.MonkeyPatch) -> None:
         assert f"{text}" in result.stderr
 
 
-def test_json_is_utf8_whatever_the_code_page() -> None:
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-16", "ascii"])
+def test_json_is_utf8_whatever_the_code_page(encoding: str) -> None:
     run("run", "--tag", "base")
-    result = process("show", "base", "--format", "json", PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+    result = process("show", "base", "--format", "json", PYTHONIOENCODING=encoding, PYTHONUTF8="0")
     assert result.returncode == 0, result.stderr
     assert "ফি".encode() not in result.stdout  # answers are not included
     data = json.loads(result.stdout.decode("utf-8"))
@@ -236,6 +246,51 @@ def test_json_survives_half_a_surrogate_pair(capfdbinary: pytest.CaptureFixture[
     output = capfdbinary.readouterr().out
     assert "ফি".encode() in output
     assert json.loads(output) == {"a": "ফি \ud800"}
+
+
+# --output
+
+
+def test_output_writes_the_same_json_to_a_file() -> None:
+    result = run("run", "--tag", "base", "--format", "json", "--output", "run.json")
+    assert result.stdout == ""
+    assert "Wrote run.json" in result.stderr and "View again" in result.stderr
+    content = Path("run.json").read_bytes()
+    assert "৩০".encode() in content and b"\\u" not in content and b"\r" not in content
+    assert content.decode("utf-8") == run("show", "base", "--format", "json").stdout
+
+    Path("show.json").write_text("old")
+    run("show", "base", "--format", "json", "-o", "show.json")
+    assert Path("show.json").read_bytes() == content
+    run("show", "--format", "json", "-o", "list.json")
+    assert json.loads(Path("list.json").read_bytes())["runs"][0]["tag"] == "base"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["-o", "x.json"], ["--format", "json", "-o", "no/x.json"], ["--format", "json", "-o", "."]],
+)
+def test_bad_output_stops_before_the_run(args: list[str]) -> None:
+    run("run", "--tag", "base", *args, code=2)
+    assert not Path(".ragdiff").exists() and not Path("x.json").exists()
+    run("show", *args, code=2)
+
+
+def test_run_is_kept_if_the_file_cannot_be_written(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_bytes = Path.write_bytes
+
+    def full(path: Path, data: bytes) -> int:
+        if path.name == "x.json":
+            raise OSError(28, "No space left on device")
+        return write_bytes(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_bytes", full)
+        args = ("--format", "json", "-o", "x.json")
+        result = run("run", "--tag", "base", *args, code=2)
+    assert "Error: cannot write x.json: No space left on device" in result.stderr
+    assert "Saved in " in result.stderr
+    run("show", "base")
 
 
 # show
@@ -285,14 +340,18 @@ def answer(question, lang):
 """
 
 
-def test_run_does_not_wait_for_stuck_calls() -> None:
+@pytest.mark.parametrize("format", ["console", "json"])
+def test_run_does_not_wait_for_stuck_calls(format: str) -> None:
     write("target: {type: python, callable: 'run_rag:answer', timeout_s: 0.3}\n", SLOW)
     started = time.monotonic()
-    result = process("run", "--tag", "base", PYTHONUTF8="1")
+    result = process("run", "--tag", "base", "--format", format, PYTHONUTF8="1")
     assert time.monotonic() - started < 30
     assert result.returncode == 0, result.stderr
     assert b"Warning: 1 timed-out call was still running" in result.stderr
-    assert b"View again: ragdiff show base" in result.stdout
+    if format == "json":
+        assert json.loads(result.stdout)["summary"]["target_errors"] == 1
+    else:
+        assert b"View again: ragdiff show base" in result.stdout
     assert "Target errors: 1" in run("show", "base").stdout
 
 

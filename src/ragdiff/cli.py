@@ -3,10 +3,10 @@
 import os
 import sys
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import typer
 from rich.console import Console
@@ -40,7 +40,7 @@ class OutputFormat(StrEnum):
 
 @dataclass(frozen=True)
 class _Options:
-    """Options given before the command."""
+    """Options that every command has."""
 
     config: Path
     verbose: bool
@@ -49,6 +49,18 @@ class _Options:
 FormatOption = Annotated[OutputFormat, typer.Option("--format", help="How to print the results.")]
 AllOption = Annotated[
     bool, typer.Option("--all", help="List every failure and error, not just the first 20.")
+]
+OutputOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--output",
+        "-o",
+        metavar="FILE",
+        help="Write the JSON to this file instead, always as UTF-8. Needs --format json.",
+    ),
+]
+VerboseOption = Annotated[
+    bool, typer.Option("--verbose", help="Also print tracebacks of a Python target's errors.")
 ]
 
 app = typer.Typer(
@@ -71,10 +83,7 @@ def main(
     config: Annotated[
         Path, typer.Option("--config", help="The config file. Other paths are relative to it.")
     ] = Path("ragdiff.yaml"),
-    verbose: Annotated[
-        bool,
-        typer.Option("--verbose", help="Also print tracebacks of a Python target's errors."),
-    ] = False,
+    verbose: VerboseOption = False,
     version: Annotated[
         bool,
         typer.Option(
@@ -93,7 +102,7 @@ def main(
 
 
 @app.command()
-def init(context: typer.Context) -> None:
+def init(context: typer.Context, verbose: VerboseOption = False) -> None:
     """Create a starter config and dataset here. Existing files are left alone.
 
     Example: ragdiff init
@@ -115,6 +124,7 @@ def validate(
         bool,
         typer.Option("--ping", help="Also send the first question to the target, once."),
     ] = False,
+    verbose: VerboseOption = False,
 ) -> None:
     """Check the config and dataset, and summarize the dataset.
 
@@ -135,7 +145,7 @@ def validate(
         [*typed_secret_warnings(config), *coverage_warnings(dataset.cases), *dataset.warnings],
     )
     if ping_target:
-        _ping(console, _options(context), config, dataset)
+        _ping(console, _options(context, verbose), config, dataset)
 
 
 @app.command()
@@ -154,8 +164,10 @@ def run(
     no_judge: Annotated[
         bool, typer.Option("--no-judge", help="Skip the LLM judge, which isn't available yet.")
     ] = False,
-    output: FormatOption = OutputFormat.CONSOLE,
+    output_format: FormatOption = OutputFormat.CONSOLE,
+    output: OutputOption = None,
     show_all: AllOption = False,
+    verbose: VerboseOption = False,
 ) -> None:
     """Ask the target every question, check the answers and save the run.
 
@@ -163,7 +175,8 @@ def run(
 
     Example: ragdiff run --tag base --no-judge
     """
-    options = _options(context)
+    options = _options(context, verbose)
+    _check_output(output, output_format)
     filters = None if only_tags is None else [t.strip() for t in only_tags.split(",") if t.strip()]
     if filters == []:
         raise typer.BadParameter("give at least one tag", param_hint="--only-tags")
@@ -199,45 +212,50 @@ def run(
         _print_errors([f"stopped.{saved}"])
         leave(2, runner.running_calls(), warn=False)
 
-    if output is OutputFormat.JSON:
-        write_json(run_to_json(report.run))
+    if output_format is OutputFormat.JSON:
+        written = _write_json(run_to_json(report.run), output)
         _warn(messages, [*report.warnings, *redaction_warnings(report.run.meta)])
     else:
+        written = True
         print_run(make_console(), report.run, report.warnings, show_all=show_all)
-    footer = messages if output is OutputFormat.JSON else make_console()
+    footer = messages if output_format is OutputFormat.JSON else make_console()
     _say(footer, f"\nSaved in {runner.folder}\nView again: ragdiff show {tag}")
     if report.all_failed:
         _print_errors(["every case had an error"])
-    leave(2 if report.all_failed else 0, runner.running_calls())
+    leave(2 if report.all_failed or not written else 0, runner.running_calls())
 
 
 @app.command()
 def show(
     context: typer.Context,
     tag: Annotated[str | None, typer.Argument(help="Which run. Omit to list all runs.")] = None,
-    output: FormatOption = OutputFormat.CONSOLE,
+    output_format: FormatOption = OutputFormat.CONSOLE,
+    output: OutputOption = None,
     show_all: AllOption = False,
+    verbose: VerboseOption = False,
 ) -> None:
     """Print a saved run, or list all runs, newest first.
 
     Example: ragdiff show base
     """
+    _check_output(output, output_format)
     # The config isn't read, so old runs can be shown even if it is broken or gone.
     store = RunStore(_options(context).config.parent / STORE_FOLDER)
     console = make_console()
+    saved = None
+    runs = []
     try:
         if tag is not None:
             saved = store.load(tag)
-            if output is OutputFormat.JSON:
-                write_json(run_to_json(saved))
-            else:
-                print_run(console, saved, show_all=show_all)
-            return
-        runs = [(meta, store.count_cases(meta)) for meta in reversed(store.list_runs())]
+        else:
+            runs = [(meta, store.count_cases(meta)) for meta in reversed(store.list_runs())]
     except StoreError as error:
         _fail([str(error)])
-    if output is OutputFormat.JSON:
-        write_json(runs_to_json(runs))
+    if output_format is OutputFormat.JSON:
+        if not _write_json(run_to_json(saved) if saved else runs_to_json(runs), output):
+            raise typer.Exit(2)
+    elif saved:
+        print_run(console, saved, show_all=show_all)
     elif runs:
         print_runs(console, runs)
     else:
@@ -288,6 +306,32 @@ def _load_dataset(config: Config) -> Dataset:
     return dataset
 
 
+def _check_output(output: Path | None, output_format: OutputFormat) -> None:
+    """Stop before a long run if its JSON couldn't be written."""
+    if output is None:
+        return
+    if output_format is not OutputFormat.JSON:
+        raise typer.BadParameter("only works with --format json", param_hint="--output")
+    if output.is_dir():
+        raise typer.BadParameter(f"{output} is a folder", param_hint="--output")
+    if not output.parent.is_dir():
+        raise typer.BadParameter(f"no folder {output.parent}", param_hint="--output")
+
+
+def _write_json(data: dict[str, Any], output: Path | None) -> bool:
+    """Write to the file or standard output. Returns False if the file can't be written."""
+    try:
+        write_json(data, output)
+    except OSError as error:
+        if output is None:
+            raise
+        _print_errors([f"cannot write {output}: {error.strerror}"])
+        return False
+    if output is not None:
+        _say(make_console(sys.stderr), f"Wrote {output}")
+    return True
+
+
 def _say(console: Console, line: str) -> None:
     console.print(Text(line), soft_wrap=True)
 
@@ -316,6 +360,7 @@ def _print_errors(problems: Iterable[str]) -> None:
         console.print(Text(f"Error: {problem}", style="bold red"), soft_wrap=True)
 
 
-def _options(context: typer.Context) -> _Options:
+def _options(context: typer.Context, verbose: bool = False) -> _Options:
+    """Return the options given before the command, with --verbose also allowed after it."""
     options: _Options = context.obj
-    return options
+    return replace(options, verbose=options.verbose or verbose)
