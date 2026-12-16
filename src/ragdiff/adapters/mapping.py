@@ -1,13 +1,16 @@
 """Map a target's JSON onto the response contract (PRD §6.2, D28)."""
 
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from ragdiff.adapters.base import (
     Citation,
     Context,
+    FieldError,
+    FieldReport,
     MissingFieldError,
-    TargetError,
     TargetResponse,
+    shorten,
 )
 from ragdiff.config import ResponseMap
 
@@ -15,14 +18,53 @@ _MISSING = object()
 
 
 def map_response(data: Any, paths: ResponseMap) -> TargetResponse:
-    """Pick out the answer, contexts and citations. Raises `TargetError` naming a bad field."""
-    contexts = _items(data, paths.contexts)
-    citations = _items(data, paths.citations)
+    """Pick out the answer, contexts and citations. Raises `FieldError` naming a bad field."""
     return TargetResponse(
         answer=_text(data, paths.answer, "answer"),
-        contexts=None if contexts is None else [_context(i, at, paths) for at, i in contexts],
-        citations=None if citations is None else [_citation(i, at, paths) for at, i in citations],
+        contexts=_contexts(data, paths),
+        citations=_citations(data, paths),
     )
+
+
+def inspect_response(
+    data: Any, paths: ResponseMap, redact: Callable[[str], str]
+) -> list[FieldReport]:
+    """Check each field by itself, so that every problem is found at once.
+
+    The start of the answer is included, after `redact`.
+    """
+
+    def answer() -> str:
+        text = _text(data, paths.answer, "answer")
+        return f'"{shorten(redact(text), 80)}"' if text.strip() else "but empty"
+
+    def count(items: Sequence[object] | None) -> str | None:
+        if items is None:
+            return None
+        return f"{len(items)} item{'' if len(items) == 1 else 's'}"
+
+    readers: dict[str, Callable[[], str | None]] = {
+        "answer": answer,
+        "contexts": lambda: count(_contexts(data, paths)),
+        "citations": lambda: count(_citations(data, paths)),
+    }
+    reports = []
+    for name, read in readers.items():
+        try:
+            reports.append(FieldReport(name, f"target.response_map.{name}", found=read()))
+        except FieldError as error:
+            reports.append(FieldReport(name, error.setting, problem=str(error)))
+    return reports
+
+
+def _contexts(data: Any, paths: ResponseMap) -> list[Context] | None:
+    items = _items(data, paths.contexts, "contexts")
+    return None if items is None else [_context(item, at, paths) for at, item in items]
+
+
+def _citations(data: Any, paths: ResponseMap) -> list[Citation] | None:
+    items = _items(data, paths.citations, "citations")
+    return None if items is None else [_citation(item, at, paths) for at, item in items]
 
 
 def _context(item: Any, at: str, paths: ResponseMap) -> Context:
@@ -54,13 +96,16 @@ def _get(data: Any, path: str) -> Any:
     return data
 
 
-def _items(data: Any, path: str) -> list[tuple[str, Any]] | None:
+def _items(data: Any, path: str, setting: str) -> list[tuple[str, Any]] | None:
     """Return (path, item) pairs, or None if the list is missing or null."""
     value = _get(data, path)
     if value is None or value is _MISSING:
         return None
     if not isinstance(value, list):
-        raise TargetError(f"response field '{path}' should be a list, got {_kind(value)}")
+        raise FieldError(
+            f"response field '{path}' should be a list, got {_kind(value)}",
+            f"target.response_map.{setting}",
+        )
     return [(f"{path}.{index}.", item) for index, item in enumerate(value)]
 
 
@@ -71,7 +116,10 @@ def _text(data: Any, path: str, setting: str, at: str = "", *, number_ok: bool =
     if number_ok and isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     if not isinstance(value, str):
-        raise TargetError(f"response field '{at}{path}' should be text, got {_kind(value)}")
+        raise FieldError(
+            f"response field '{at}{path}' should be text, got {_kind(value)}",
+            f"target.response_map.{setting}",
+        )
     return value
 
 

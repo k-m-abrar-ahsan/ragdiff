@@ -64,8 +64,20 @@ class HttpAdapter:
         """Close open connections."""
         await self._client.aclose()
 
+    def running_calls(self) -> int:
+        """Return 0: requests can always be cancelled."""
+        return 0
+
     async def ask(self, question: str, lang: str) -> TargetReply:
         """Send one question. Raises `TargetError` if there is no usable answer."""
+        data = await self.fetch(question, lang)
+        try:
+            return TargetReply(map_response(data, self._target.response_map), data)
+        except MissingFieldError as error:
+            raise TargetError(f"{error} (set {error.setting})") from None
+
+    async def fetch(self, question: str, lang: str) -> Any:
+        """Send one question and return the redacted JSON. Raises `TargetError`."""
         body = _fill(self._target.body, {"question": question, "lang": lang})
         response, problem = await self._send(body)
         if response is None:
@@ -81,11 +93,7 @@ class HttpAdapter:
         if not valid:
             raise TargetError("target response is not valid JSON")
 
-        data = self._redactor.response(data)
-        try:
-            return TargetReply(map_response(data, self._target.response_map), data)
-        except MissingFieldError as error:
-            raise TargetError(f"{error} (set {error.setting})") from None
+        return self._redactor.response(data)
 
     async def _send(self, body: dict[str, Any]) -> tuple[httpx.Response | None, str]:
         """Return the response, or None and what went wrong."""

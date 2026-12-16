@@ -10,15 +10,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ragdiff import __version__
-from ragdiff.adapters.base import Adapter, TargetError, TargetReply, TargetResponse
-from ragdiff.adapters.http import HttpAdapter
-from ragdiff.adapters.python import PythonAdapter
+from ragdiff.adapters.base import TargetError, TargetReply, TargetResponse
+from ragdiff.adapters.create import create_adapter
 from ragdiff.checks import citation, refusal
 from ragdiff.checks.base import CheckResult, crashed, skipped
 from ragdiff.checks.citation import check_citations
 from ragdiff.checks.refusal import check_refusal
 from ragdiff.checks.retrieval import check_retrieval
-from ragdiff.config import Config, HttpTarget, typed_secret_warnings
+from ragdiff.config import Config, typed_secret_warnings
 from ragdiff.dataset.loader import DatasetError, filter_by_tags, load_dataset
 from ragdiff.dataset.schema import GoldenCase
 from ragdiff.errors import describe_error, format_traceback
@@ -96,11 +95,7 @@ class Runner:
         self._files = file_hashes(config, self._folder)
 
         self._redactor = Redactor(config, environ)
-        self._adapter: Adapter
-        if isinstance(config.target, HttpTarget):
-            self._adapter = HttpAdapter(config.target, environ, self._redactor)
-        else:
-            self._adapter = PythonAdapter(config.target, self._folder, self._redactor)
+        self._adapter = create_adapter(config, self._folder, environ, self._redactor)
 
     async def run(self, on_case: Callable[[CaseOutcome], None] | None = None) -> RunReport:
         """Ask every question, check the answers and store the run.

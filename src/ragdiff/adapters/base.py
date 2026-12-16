@@ -59,12 +59,29 @@ class TargetError(Exception):
         self.traceback = traceback
 
 
-class MissingFieldError(TargetError):
-    """The response lacks a field. `setting` says where it is looked up."""
+class FieldError(TargetError):
+    """A field of the response can't be used. `setting` says where it is looked up."""
+
+    def __init__(self, message: str, setting: str) -> None:
+        super().__init__(message)
+        self.setting = setting
+
+
+class MissingFieldError(FieldError):
+    """The response lacks a required field."""
 
     def __init__(self, path: str, setting: str) -> None:
-        super().__init__(f"response has no '{path}'")
-        self.setting = setting
+        super().__init__(f"response has no '{path}'", setting)
+
+
+@dataclass(frozen=True)
+class FieldReport:
+    """Whether one field of the contract was found. Both are None if it wasn't returned."""
+
+    name: str
+    setting: str
+    found: str | None = None
+    problem: str | None = None
 
 
 def shorten(text: str, limit: int = 200) -> str:
@@ -84,6 +101,14 @@ class Adapter(Protocol):
 
     async def ask(self, question: str, lang: str) -> TargetReply:
         """Return the target's reply. Raises `TargetError` if it can't be used."""
+        ...
+
+    async def fetch(self, question: str, lang: str) -> Any:
+        """Return the target's redacted JSON as it is, before `response_map` is applied."""
+        ...
+
+    def running_calls(self) -> int:
+        """Return how many timed-out calls are still running and can't be stopped (D76)."""
         ...
 
     async def aclose(self) -> None:

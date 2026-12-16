@@ -31,12 +31,22 @@ class PythonAdapter:
         self._timeout_s = target.timeout_s
         self._function = _load(target.callable, folder, redactor)
         self._redactor = redactor
+        self._running: set[object] = set()
 
     async def aclose(self) -> None:
         """Nothing to close."""
 
+    def running_calls(self) -> int:
+        """Return how many sync calls are still running in the background."""
+        return len(self._running)
+
     async def ask(self, question: str, lang: str) -> TargetReply:
-        """Call the function once. Raises `TargetError` if there is no usable answer.
+        """Call the function once. Raises `TargetError` if there is no usable answer."""
+        data = await self.fetch(question, lang)
+        return TargetReply(map_response(data, ResponseMap()), data)
+
+    async def fetch(self, question: str, lang: str) -> Any:
+        """Call the function once and return the redacted result. Raises `TargetError`.
 
         On a timeout an async call is cancelled. Python can't stop a thread, so a sync call
         is reported as timed out but finishes in the background.
@@ -63,13 +73,13 @@ class PythonAdapter:
             problem = "callable returned data that can't be saved as JSON"
         if problem:
             raise TargetError(problem)
-        return TargetReply(map_response(data, ResponseMap()), data)
+        return data
 
     async def _call(self, question: str, lang: str) -> Any:
         try:
             if _is_async(self._function):
                 return await self._function(question, lang)
-            result, error = await asyncio.to_thread(_catch, self._function, question, lang)
+            result, error = await asyncio.to_thread(self._catch, question, lang)
             if error is not None:
                 raise error
             return await result if inspect.isawaitable(result) else result
@@ -79,6 +89,17 @@ class PythonAdapter:
                 raise
             # The function raised it by itself, which must not stop the whole run.
             raise RuntimeError("the call was cancelled") from error
+
+    def _catch(self, question: str, lang: str) -> tuple[Any, BaseException | None]:
+        """Return the result or the exception. A future can't carry `StopIteration`."""
+        call = object()
+        self._running.add(call)
+        try:
+            return self._function(question, lang), None
+        except (Exception, SystemExit) as error:
+            return None, error
+        finally:
+            self._running.discard(call)
 
 
 def _load(path: str, folder: Path, redactor: Redactor) -> Callable[..., Any]:
@@ -110,13 +131,3 @@ def _load(path: str, folder: Path, redactor: Redactor) -> Callable[..., Any]:
 def _is_async(function: Callable[..., Any]) -> bool:
     call = getattr(function, "__call__", None)  # noqa: B004  (objects with an async __call__)
     return inspect.iscoroutinefunction(function) or inspect.iscoroutinefunction(call)
-
-
-def _catch(
-    function: Callable[..., Any], question: str, lang: str
-) -> tuple[Any, BaseException | None]:
-    """Return the result or the exception. A future can't carry `StopIteration`."""
-    try:
-        return function(question, lang), None
-    except (Exception, SystemExit) as error:
-        return None, error

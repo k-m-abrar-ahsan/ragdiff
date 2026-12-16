@@ -1,0 +1,40 @@
+# ragdiff configuration. Edit `target`, then run: ragdiff validate --ping
+# File paths are relative to this file. Every setting, with its default:
+# https://github.com/k-m-abrar-ahsan/ragdiff/blob/main/ragdiff.example.yaml
+
+# Your test questions. See datasets/README.md.
+dataset: datasets/golden.jsonl
+default_lang: en                # for cases without a `lang`
+
+# The RAG system to test.
+target:
+  type: http
+  url: http://localhost:8000/ask
+  method: POST                  # GET | POST
+  timeout_s: 60
+  body:                         # {question} and {lang} are filled in for each case
+    question: "{question}"
+
+  # Example: headers. Keep secrets in environment variables, written as ${NAME}.
+  # headers:
+  #   Authorization: "Bearer ${RAG_API_KEY}"
+
+  # Example: where to find each field, if your RAG's JSON isn't already
+  # {answer, contexts: [{id, text}], citations: [{chunk_id, quote}]}. Dotted paths.
+  # response_map:
+  #   answer: data.answer
+  #   contexts: data.sources
+  #   contexts_item: {id: doc_id, text: content}
+  #   citations: data.refs
+  #   citations_item: {chunk_id: doc_id, quote: excerpt}
+
+# Example: call a Python function instead. Replace the whole `target` above.
+# target:
+#   type: python
+#   callable: mypkg.rag:answer  # fn(question: str, lang: str) -> dict
+
+concurrency: 4                  # cases sent to the target at once
+
+checks:
+  retrieval: {k: 5}             # an expected chunk must be in the top k
+  citation: {threshold: 90}     # how closely a quote must match its chunk, 0-100

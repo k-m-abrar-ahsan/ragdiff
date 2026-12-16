@@ -194,7 +194,7 @@ All commands via `typer`. Global flags: `--config PATH` (default `ragdiff.yaml`)
 | Command | Milestone | Description |
 |---|---|---|
 | `ragdiff init` | M1 | Create `ragdiff.yaml` and `datasets/golden.jsonl` with 3 commented example cases (answerable, trick, must-refuse); add `.ragdiff/` to `.gitignore` (D86) |
-| `ragdiff validate` | M1 | Validate config + dataset; print a summary (counts by type/lang) |
+| `ragdiff validate [--ping]` | M1 | Validate config + dataset; print a summary (counts by type/lang); `--ping` also sends one question (D99) |
 | `ragdiff run --tag NAME [--only-tags t1,t2] [--no-judge] [--format console\|json] [--all]` | M1 (judge in M3) | Run dataset against target, store run |
 | `ragdiff show TAG [--format console\|json] [--all]` | M1 | Print a run's results |
 | `ragdiff compare BASE HEAD [--format console\|markdown\|json] [--fail-on regression\|any-change\|never]` | M2 | Compare two runs with verdicts |
@@ -643,6 +643,12 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D95. Redactions are stored:** `redactions` in `meta.json` holds the name of each redacted variable and a count, never values, and `show` displays them. A secret typed into a header is listed as `target.headers.NAME`.
 - **D96. `--format json`** for `run` and `show` is approved, for step 19 of the M1 plan.
 
-### 19.21 Still open
+### 19.21 `init` and `validate` (§7)
+
+- **D97. `init`** never changes an existing file: each is skipped and reported. `.gitignore` only gets the `.ragdiff/` line, once. With `--config PATH`, the files are created next to that path.
+- **D98. `validate`** prints the number of cases, counts by type and by language, how many have `expected_chunk_ids`, and how many are `must_refuse`. It warns if either of the last two is zero. Warnings don't change the exit code; errors exit 2.
+- **D99. `validate --ping`** sends the first case's question once and checks `answer`, `contexts` and `citations` separately, so every problem is reported at once with the `response_map` key to fix. A missing or malformed `answer`, or malformed `contexts` or `citations`, exits 2. Missing `contexts` or `citations` are only reported, with the checks that will be skipped, because the contract doesn't require them. Everything printed is redacted as strictly as error messages (D78), short secrets included. A stuck sync call is cut off as in D79.
+
+### 19.22 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
