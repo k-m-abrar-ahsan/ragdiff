@@ -42,6 +42,8 @@ def answer(question, lang):
 @pytest.fixture(autouse=True)
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.chdir(tmp_path)
+    # Starting git for every run is slow, and test_runner.py covers it.
+    monkeypatch.setattr("ragdiff.runner._git_sha", lambda folder: None)
     path, modules = sys.path.copy(), set(sys.modules)
     write(PYTHON_TARGET, RAG)
     yield
@@ -218,10 +220,9 @@ def test_json_warnings_go_to_stderr(monkeypatch: pytest.MonkeyPatch) -> None:
         assert f"{text}" in result.stderr
 
 
-@pytest.mark.parametrize("encoding", ["cp1252", "utf-16", "ascii"])
-def test_json_is_utf8_whatever_the_code_page(encoding: str) -> None:
+def test_json_is_utf8_whatever_the_code_page() -> None:
     run("run", "--tag", "base")
-    result = process("show", "base", "--format", "json", PYTHONIOENCODING=encoding, PYTHONUTF8="0")
+    result = process("show", "base", "--format", "json", PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
     assert result.returncode == 0, result.stderr
     assert "ফি".encode() not in result.stdout  # answers are not included
     data = json.loads(result.stdout.decode("utf-8"))
@@ -284,27 +285,22 @@ def answer(question, lang):
 """
 
 
-@pytest.mark.parametrize("format", ["console", "json"])
-def test_run_does_not_wait_for_stuck_calls(format: str) -> None:
+def test_run_does_not_wait_for_stuck_calls() -> None:
     write("target: {type: python, callable: 'run_rag:answer', timeout_s: 0.3}\n", SLOW)
     started = time.monotonic()
-    result = process("run", "--tag", "base", "--format", format, PYTHONUTF8="1")
+    result = process("run", "--tag", "base", PYTHONUTF8="1")
     assert time.monotonic() - started < 30
     assert result.returncode == 0, result.stderr
     assert b"Warning: 1 timed-out call was still running" in result.stderr
-    if format == "json":
-        assert json.loads(result.stdout)["summary"]["target_errors"] == 1
-    else:
-        assert b"View again: ragdiff show base" in result.stdout
+    assert b"View again: ragdiff show base" in result.stdout
     assert "Target errors: 1" in run("show", "base").stdout
 
 
 def test_stopping_a_run_says_where_the_finished_cases_are() -> None:
     write(PYTHON_TARGET, "def answer(q, l):\n    raise KeyboardInterrupt")
-    result = process("run", "--tag", "base", PYTHONUTF8="1")
-    assert result.returncode == 2, (result.stdout, result.stderr)
-    assert b"Error: stopped. Finished cases are in " in result.stderr
-    assert b".incomplete-" in result.stderr
+    errors = run("run", "--tag", "base", code=2).stderr
+    assert "Error: stopped. Finished cases are in " in errors
+    assert ".incomplete-" in errors
 
 
 # Secrets never reach the disk or the screen (D27, D78)

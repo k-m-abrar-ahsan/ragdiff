@@ -46,6 +46,17 @@ def restore_imports() -> Iterator[None]:
         del sys.modules[name]
 
 
+@pytest.fixture
+def real_git() -> None:
+    """Ask for this to look up the commit with git, which is slow."""
+
+
+@pytest.fixture(autouse=True)
+def no_git(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    if "real_git" not in request.fixturenames:
+        monkeypatch.setattr("ragdiff.runner._git_sha", lambda folder: None)
+
+
 class Project:
     """A folder with a config, a dataset and a Python RAG."""
 
@@ -134,6 +145,7 @@ def test_contents_of_language_files_are_part_of_the_config_hash(project: Project
     assert first.config_files != second.config_files
 
 
+@pytest.mark.usefixtures("real_git")
 def test_git_commit_is_recorded(project: Project) -> None:
     def git(*args: str) -> str:
         command = ["git", "-C", str(project.folder), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -145,6 +157,7 @@ def test_git_commit_is_recorded(project: Project) -> None:
     assert project.run().run.meta.git_sha == git("rev-parse", "HEAD").strip()
 
 
+@pytest.mark.usefixtures("real_git")
 def test_git_not_installed(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
     def missing(*args: object, **kwargs: object) -> None:
         raise FileNotFoundError("git")
