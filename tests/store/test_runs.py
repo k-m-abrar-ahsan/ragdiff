@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,14 @@ from ragdiff.adapters.python import PythonAdapter
 from ragdiff.checks.base import CheckResult, CheckStatus
 from ragdiff.config import HttpTarget, load_config
 from ragdiff.redact import Redactor
-from ragdiff.store.runs import ResponseRecord, ResultRecord, RunInfo, RunStore, StoreError
+from ragdiff.store.runs import (
+    ResponseRecord,
+    ResultRecord,
+    RunInfo,
+    RunMeta,
+    RunStore,
+    StoreError,
+)
 
 NOW = datetime(2026, 12, 15, 12, 22, tzinfo=UTC)
 CHECK = CheckResult(
@@ -46,6 +54,20 @@ def store(tmp_path: Path) -> RunStore:
     return RunStore(tmp_path / ".ragdiff")
 
 
+def save(
+    store: RunStore,
+    run: RunInfo,
+    responses: Sequence[ResponseRecord],
+    results: Sequence[ResultRecord],
+    *,
+    overwrite: bool = False,
+) -> RunMeta:
+    writer = store.start(run, overwrite=overwrite)
+    for response, result in zip(responses, results, strict=True):
+        writer.add(response, result)
+    return writer.finish(record.case_id for record in responses)
+
+
 def folders(store: RunStore) -> list[str]:
     return sorted(path.name for path in store.runs.iterdir())
 
@@ -54,7 +76,7 @@ def folders(store: RunStore) -> list[str]:
 
 
 def test_round_trip(store: RunStore) -> None:
-    saved = store.save(info(filters=["fees"]), RESPONSES, RESULTS)
+    saved = save(store, info(filters=["fees"]), RESPONSES, RESULTS)
     run = store.load("base")
     assert run.meta == saved
     assert run.meta.filters == ["fees"]
@@ -63,7 +85,7 @@ def test_round_trip(store: RunStore) -> None:
 
 
 def test_layout_on_disk(store: RunStore) -> None:
-    meta = store.save(info(), RESPONSES, RESULTS)
+    meta = save(store, info(), RESPONSES, RESULTS)
     assert meta.run_id == "20261215T122200Z-base"
     folder = store.runs / meta.run_id
     assert sorted(path.name for path in folder.iterdir()) == [
@@ -79,6 +101,7 @@ def test_layout_on_disk(store: RunStore) -> None:
         "dataset_path",
         "dataset_hash",
         "config_hash",
+        "config",
         "ragdiff_version",
         "filters",
         "judge_model",
@@ -92,17 +115,17 @@ def test_layout_on_disk(store: RunStore) -> None:
 
 def test_run_id_uses_utc(store: RunStore) -> None:
     dhaka = NOW.astimezone(timezone(timedelta(hours=6)))
-    assert store.save(info(created_at=dhaka), [], []).run_id == "20261215T122200Z-base"
+    assert save(store, info(created_at=dhaka), [], []).run_id == "20261215T122200Z-base"
 
 
 def test_text_that_is_not_valid_unicode_is_still_saved(store: RunStore) -> None:
     broken = ResponseRecord(case_id="c1", response=json.loads('{"answer": "a \\ud800"}'))
-    store.save(info(), [broken], [])
+    save(store, info(), [broken], RESULTS[:1])
     assert store.load("base").responses == [broken]
 
 
 def test_fields_from_newer_versions_are_ignored(store: RunStore) -> None:
-    meta = store.save(info(), RESPONSES, RESULTS)
+    meta = save(store, info(), RESPONSES, RESULTS)
     for name in ("meta.json", "results.jsonl"):
         path = store.runs / meta.run_id / name
         path.write_text(path.read_text("utf-8").replace("{", '{"future": 1, ', 1), "utf-8")
@@ -123,27 +146,27 @@ def test_invalid_tags(store: RunStore, tag: str) -> None:
     with pytest.raises(StoreError, match=message):
         store.check_tag(tag)
     with pytest.raises(StoreError, match=message):
-        store.save(info(tag), [], [])
+        save(store, info(tag), [], [])
     assert not store.runs.exists()
 
 
 def test_used_tag_needs_overwrite(store: RunStore) -> None:
-    store.save(info(), RESPONSES, RESULTS)
+    save(store, info(), RESPONSES, RESULTS)
     expected = "tag 'base' is already used by run 20261215T122200Z-base (use --overwrite)"
     with pytest.raises(StoreError) as error:
         store.check_tag("base")
     assert str(error.value) == expected
     with pytest.raises(StoreError, match="already used"):
-        store.save(info(), [], [])
+        save(store, info(), [], [])
     store.check_tag("base", overwrite=True)
     store.check_tag("other")
 
 
 @pytest.mark.parametrize("later", [timedelta(0), timedelta(hours=1)])
 def test_overwrite_replaces_only_that_tag(store: RunStore, later: timedelta) -> None:
-    store.save(info(), RESPONSES, RESULTS)
-    store.save(info("base-2"), RESPONSES, RESULTS)
-    new = store.save(info(created_at=NOW + later), [], [], overwrite=True)
+    save(store, info(), RESPONSES, RESULTS)
+    save(store, info("base-2"), RESPONSES, RESULTS)
+    new = save(store, info(created_at=NOW + later), [], [], overwrite=True)
     assert store.load("base").responses == []
     assert store.load("base-2").responses == RESPONSES
     assert folders(store) == sorted([new.run_id, "20261215T122200Z-base-2"])
@@ -152,16 +175,80 @@ def test_overwrite_replaces_only_that_tag(store: RunStore, later: timedelta) -> 
 def test_failed_overwrite_keeps_the_old_run(
     store: RunStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    store.save(info(), RESPONSES, RESULTS)
+    save(store, info(), RESPONSES, RESULTS)
 
     def full_disk(*args: object) -> None:
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(Path, "replace", full_disk)
-    with pytest.raises(StoreError, match="cannot save run: No space left on device"):
-        store.save(info(created_at=NOW + timedelta(1)), [], [], overwrite=True)
+    monkeypatch.setattr(Path, "rename", full_disk)
+    with pytest.raises(StoreError, match="cannot save run: No space left on device; what was"):
+        save(store, info(created_at=NOW + timedelta(1)), [], [], overwrite=True)
     assert store.load("base").responses == RESPONSES
-    assert folders(store) == ["20261215T122200Z-base"]
+    assert folders(store) == [".incomplete-20261216T122200Z-base", "20261215T122200Z-base"]
+
+
+# Writing as cases finish
+
+
+def test_cases_are_on_disk_before_the_run_is_finished(store: RunStore) -> None:
+    writer = store.start(info())
+    writer.add(RESPONSES[1], RESULTS[1])
+    folder = store.runs / ".incomplete-20261215T122200Z-base"
+    assert writer.folder == folder
+    assert json.loads((folder / "meta.json").read_text("utf-8"))["tag"] == "base"
+    for name in ("responses.jsonl", "results.jsonl"):
+        assert json.loads((folder / name).read_text("utf-8"))["case_id"] == "c2"
+
+
+def test_incomplete_run_is_invisible_and_kept(store: RunStore) -> None:
+    store.start(info()).add(RESPONSES[0], RESULTS[0])
+    assert store.list_runs() == []
+    store.check_tag("base")
+    with pytest.raises(StoreError, match="no run tagged 'base'"):
+        store.load("base")
+    meta = save(store, info(), RESPONSES, RESULTS)
+    assert folders(store) == [".incomplete-20261215T122200Z-base", meta.run_id]
+    assert store.load("base").responses == RESPONSES
+
+
+def test_finished_files_are_in_dataset_order(store: RunStore) -> None:
+    writer = store.start(info())
+    for response, result in reversed(list(zip(RESPONSES, RESULTS, strict=True))):
+        writer.add(response, result)
+    writer.finish(["c1", "c2"])
+    run = store.load("base")
+    assert (run.responses, run.results) == (RESPONSES, RESULTS)
+    assert folders(store) == [run.meta.run_id]
+
+
+def test_briefly_locked_folder_is_retried(store: RunStore, monkeypatch: pytest.MonkeyPatch) -> None:
+    rename, failures = Path.rename, iter([True, True, False])
+
+    def locked(self: Path, target: Path) -> Path:
+        if next(failures):
+            raise PermissionError(13, "Access is denied")
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", locked)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    save(store, info(), RESPONSES, RESULTS)
+    assert store.load("base").responses == RESPONSES
+
+
+def test_failed_write_says_where_the_rest_is(
+    store: RunStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writer = store.start(info())
+
+    def full_disk(*args: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "open", full_disk)
+    with pytest.raises(StoreError) as error:
+        writer.add(RESPONSES[0], RESULTS[0])
+    assert str(error.value) == (
+        f"cannot save run: No space left on device; what was saved so far is in {writer.folder}"
+    )
 
 
 # Finding runs
@@ -169,13 +256,13 @@ def test_failed_overwrite_keeps_the_old_run(
 
 def test_runs_are_listed_oldest_first(store: RunStore) -> None:
     assert store.list_runs() == []
-    store.save(info("new"), [], [])
-    store.save(info("old", created_at=NOW - timedelta(1)), [], [])
+    save(store, info("new"), [], [])
+    save(store, info("old", created_at=NOW - timedelta(1)), [], [])
     assert [meta.tag for meta in store.list_runs()] == ["old", "new"]
 
 
 def test_incomplete_runs_and_other_files_are_ignored(store: RunStore) -> None:
-    store.save(info(), [], [])
+    save(store, info(), [], [])
     (store.runs / "20261215T130000Z-killed").mkdir()
     (store.runs / "20261215T130000Z-killed" / "responses.jsonl").write_text("{")
     (store.runs / "notes.txt").write_text("x")
@@ -186,8 +273,8 @@ def test_incomplete_runs_and_other_files_are_ignored(store: RunStore) -> None:
 def test_unknown_tag_lists_the_known_ones(store: RunStore) -> None:
     with pytest.raises(StoreError, match=r"^no run tagged 'x' \(no runs yet\)$"):
         store.load("x")
-    store.save(info("a"), [], [])
-    store.save(info("b"), [], [])
+    save(store, info("a"), [], [])
+    save(store, info("b"), [], [])
     with pytest.raises(StoreError, match=r"^no run tagged 'x' \(tags: a, b\)$"):
         store.load("x")
 
@@ -195,7 +282,7 @@ def test_unknown_tag_lists_the_known_ones(store: RunStore) -> None:
 @pytest.mark.parametrize("content", [b"{", b"[]", b'{"case_id": 1}', b"\xff"])
 @pytest.mark.parametrize("name", ["meta.json", "responses.jsonl", "results.jsonl"])
 def test_damaged_file_is_named(store: RunStore, name: str, content: bytes) -> None:
-    meta = store.save(info(), RESPONSES, RESULTS)
+    meta = save(store, info(), RESPONSES, RESULTS)
     path = store.runs / meta.run_id / name
     path.write_bytes(content)
     with pytest.raises(StoreError) as error:
@@ -204,7 +291,7 @@ def test_damaged_file_is_named(store: RunStore, name: str, content: bytes) -> No
 
 
 def test_missing_file_is_named(store: RunStore) -> None:
-    meta = store.save(info(), RESPONSES, RESULTS)
+    meta = save(store, info(), RESPONSES, RESULTS)
     (store.runs / meta.run_id / "results.jsonl").unlink()
     with pytest.raises(StoreError, match=r"results\.jsonl: cannot read"):
         store.load("base")
@@ -236,7 +323,8 @@ def save_replies(adapter: Adapter, store: RunStore) -> str:
 
     good, bad = asyncio.run(run())
     assert good.response is not None and bad.error is not None
-    store.save(info(), [good, bad], RESULTS)
+    results = [ResultRecord(case_id=record.case_id, checks=[]) for record in (good, bad)]
+    save(store, info(), [good, bad], results)
     files = [path for path in store.root.rglob("*") if path.is_file()]
     assert len(files) == 3
     return "".join(path.read_text("utf-8") for path in files)

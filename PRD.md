@@ -108,9 +108,11 @@ Validation: pydantic v2 model. Unknown fields → warning, not error.
 .ragdiff/
   runs/<run_id>/
     meta.json          # tag, created_at, git_sha (if any), dataset_path, dataset_hash,
-                       # config_hash, ragdiff_version, judge model + prompt versions
+                       # config_hash, config, ragdiff_version, filters,
+                       # judge model + prompt versions
     responses.jsonl    # raw target response per case (+ latency_ms, error)
     results.jsonl      # one line per case: check results + judge scores per repeat
+  runs/.incomplete-<run_id>/   # a run that is still going or was cut off (D80)
   cache/               # judge response cache
 ```
 
@@ -190,7 +192,7 @@ All commands via `typer`. Global flags: `--config PATH` (default `ragdiff.yaml`)
 
 | Command | Milestone | Description |
 |---|---|---|
-| `ragdiff init` | M1 | Create `ragdiff.yaml` and `datasets/golden.jsonl` with 3 commented example cases (answerable, trick, must-refuse) |
+| `ragdiff init` | M1 | Create `ragdiff.yaml` and `datasets/golden.jsonl` with 3 commented example cases (answerable, trick, must-refuse); add `.ragdiff/` to `.gitignore` (D86) |
 | `ragdiff validate` | M1 | Validate config + dataset; print a summary (counts by type/lang) |
 | `ragdiff run --tag NAME [--only-tags t1,t2] [--no-judge]` | M1 (judge in M3) | Run dataset against target, store run |
 | `ragdiff show TAG` | M1 | Print a run's results |
@@ -394,6 +396,7 @@ Scope: judge client, faithfulness + answer_correctness, repeats, cache, refusal 
 
 Acceptance:
 - All judge calls are mocked in tests (`respx`); no network in CI.
+- Resume a run that was cut off, from its `.incomplete-` folder (D80)
 - Bootstrap is deterministic for a given seed; CI excludes 0 on a fixture with a known shift and includes 0 on a null fixture.
 - `judge-check` prints agreement (accuracy, and Cohen's kappa for pass/fail labels) and self-consistency per model/setup.
 
@@ -596,7 +599,7 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 - **D74. Import:** `target.callable` is imported relative to the config file's folder, like file paths, not the current working directory. `module:object.method` works too. A callable that can't be imported is a config error (exit 2).
 - **D75. Calling:** sync functions run through `asyncio.to_thread`, so `concurrency` applies to them. Async functions are awaited. An exception in the function, including `SystemExit`, is an error on that case only.
-- **D76. Timeout:** `timeout_s` applies to Python callables too. An async call is cancelled. A sync call can't be killed: the case is reported as timed out, and the call finishes in the background. Until then it occupies one of Python's worker threads, and Python can't exit before it finishes (see D79).
+- **D76. Timeout:** `timeout_s` applies to Python callables too. An async call is cancelled. A sync call can't be killed: the case is reported as timed out, and the call finishes in the background. Until then it keeps its thread, so a run allows enough threads that stuck calls never block later cases, and Python can't exit before it finishes (see D79).
 - **D77. Storage:** values that aren't JSON (paths, dates, objects) are stored as text.
 
 ### 19.17 Redaction and stuck calls
@@ -614,10 +617,20 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 
 ### 19.18 Run storage (§6.3)
 
-- **D80. Complete runs only:** a run is saved when it finishes, with `meta.json` written last. A folder without `meta.json` is an incomplete run and is ignored, so it doesn't occupy its tag.
-- **D81. `--overwrite`** deletes the old run only after the new one is saved, so a failed run never costs the old one. A tag that is in use is reported before the run starts.
+- **D80. Runs are written as they go** to `.ragdiff/runs/.incomplete-<run_id>/`, one line per finished case, and the folder is renamed to `<run_id>` at the end in one step. The files are sorted into dataset order just before that. Incomplete folders are kept for debugging; `show` and tag checks ignore them. Resuming them is planned for M3.
+- **D81. `--overwrite`** deletes the old run only after the new one is finished, so a failed run never costs the old one. A tag that is in use is reported before the run starts.
 - **D82. Run ids in the same second:** if the folder name is taken, `-2`, `-3`, … is added to the run id (extends D19).
+- **D83. `config_hash` and `config` in `meta.json`:** the hash covers the parsed config (defaults filled in, keys sorted), not the file bytes, so comments, formatting and key order don't change it. The same config is stored in `meta.json`, so M2 `compare` can show what changed between two runs.
+  - `${VAR}` stays unexpanded. Secrets typed directly into the config (secret headers, `judge.api_key`, passwords and keys in URLs, body fields named like a secret) are stored as `***`, so changing only such a value doesn't change the hash.
+  - Paths are relative to the config file, so the hash is the same on every machine.
+  - The contents of `extra` files are not covered, only their paths.
+- **D86. Location:** `.ragdiff/` is next to the config file. `ragdiff init` adds `.ragdiff/` to `.gitignore`, creating it if missing, because runs contain document text and answers.
 
-### 19.19 Still open
+### 19.19 Running (§8, §16)
+
+- **D87. Mistakes first:** the tag, dataset, language files, environment variables and Python import are all checked before the first question is sent.
+- **D88. A check that crashes** is `skip` with detail "check crashed: …"; the other checks and cases continue. Reports must count these separately, never silently.
+
+### 19.20 Still open
 
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).

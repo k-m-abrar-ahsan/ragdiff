@@ -1,11 +1,13 @@
-"""Save and load runs under `.ragdiff/runs/` (PRD §6.3, D80-D82).
+"""Save and load runs under `.ragdiff/runs/` (PRD §6.3, D80-D83, D86).
 
 Nothing is redacted here: adapters only return data and messages without secrets (D78).
 """
 
+import itertools
 import json
 import re
 import shutil
+import time
 from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -18,6 +20,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError
 from ragdiff.checks.base import CheckResult
 
 _TAG = re.compile(r"[A-Za-z0-9._-]+")
+_INCOMPLETE = ".incomplete-"
 _META, _RESPONSES, _RESULTS = "meta.json", "responses.jsonl", "results.jsonl"
 
 T = TypeVar("T", bound=BaseModel)
@@ -42,6 +45,7 @@ class RunInfo(_Record):
     dataset_path: str
     dataset_hash: str
     config_hash: str
+    config: dict[str, Any] = {}
     ragdiff_version: str
     filters: list[str] = []
     judge_model: str | None = None
@@ -96,38 +100,27 @@ class RunStore:
                     f"tag '{tag}' is already used by run {meta.run_id} (use --overwrite)"
                 )
 
-    def save(
-        self,
-        info: RunInfo,
-        responses: Iterable[ResponseRecord],
-        results: Iterable[ResultRecord],
-        *,
-        overwrite: bool = False,
-    ) -> RunMeta:
-        """Save a finished run. With `overwrite`, then delete earlier runs with its tag."""
+    def start(self, info: RunInfo, *, overwrite: bool = False) -> "RunWriter":
+        """Begin a run in a hidden `.incomplete-` folder, which stays if the run is cut off."""
         self.check_tag(info.tag, overwrite=overwrite)
-        replaced = self._tagged(info.tag)
-        folder = None
         try:
-            folder = self._new_folder(info)
-            meta = RunMeta(**info.model_dump(), run_id=folder.name)
-            (folder / _RESPONSES).write_bytes(_to_lines(responses))
-            (folder / _RESULTS).write_bytes(_to_lines(results))
-            # Last and in one step: a folder without meta.json is an incomplete run.
-            unfinished = folder / f"{_META}.tmp"
-            unfinished.write_bytes(_to_json(meta, indent=2) + b"\n")
-            unfinished.replace(folder / _META)
+            self.runs.mkdir(parents=True, exist_ok=True)
+            folder, run_id = self._new_folder(info)
+            meta = RunMeta(**info.model_dump(), run_id=run_id)
+            (folder / _META).write_bytes(_to_json(meta, indent=2) + b"\n")
+            for name in (_RESPONSES, _RESULTS):
+                (folder / name).touch()
         except OSError as error:
-            if folder is not None:
-                shutil.rmtree(folder, ignore_errors=True)
             raise StoreError(f"cannot save run: {error.strerror}") from error
-        for old in replaced:
-            self._delete(old)
-        return meta
+        return RunWriter(self, meta, folder)
 
     def list_runs(self) -> list[RunMeta]:
         """Return every complete run, oldest first."""
-        metas = [_read_meta(path) for path in self.runs.glob(f"*/{_META}")]
+        metas = [
+            _read_meta(path)
+            for path in self.runs.glob(f"*/{_META}")
+            if not path.parent.name.startswith(_INCOMPLETE)
+        ]
         return sorted(metas, key=lambda meta: (meta.created_at, meta.run_id))
 
     def load(self, tag: str) -> Run:
@@ -148,17 +141,18 @@ class RunStore:
     def _tagged(self, tag: str) -> list[RunMeta]:
         return [meta for meta in self.list_runs() if meta.tag == tag]
 
-    def _new_folder(self, info: RunInfo) -> Path:
-        self.runs.mkdir(parents=True, exist_ok=True)
+    def _new_folder(self, info: RunInfo) -> tuple[Path, str]:
+        """Create a folder and return it with the run id. Adds -2, -3, … if the id is taken."""
         name = f"{info.created_at.astimezone(UTC):%Y%m%dT%H%M%SZ}-{info.tag}"
-        folder, number = self.runs / name, 1
-        while True:
-            try:
+        for number in itertools.count(1):
+            run_id = name if number == 1 else f"{name}-{number}"
+            folder = self.runs / f"{_INCOMPLETE}{run_id}"
+            if (self.runs / run_id).exists():
+                continue
+            with suppress(FileExistsError):
                 folder.mkdir()
-                return folder
-            except FileExistsError:  # overwritten within the same second
-                number += 1
-                folder = self.runs / f"{name}-{number}"
+                return folder, run_id
+        raise AssertionError("unreachable")
 
     def _delete(self, meta: RunMeta) -> None:
         folder = self.runs / meta.run_id
@@ -166,6 +160,70 @@ class RunStore:
         with suppress(OSError):
             (folder / _META).unlink()
             shutil.rmtree(folder)
+
+
+class RunWriter:
+    """Writes one run. Cases are on disk as soon as they are added."""
+
+    def __init__(self, store: RunStore, meta: RunMeta, folder: Path) -> None:
+        self.meta = meta
+        self.folder = folder
+        self._store = store
+        self._responses: list[ResponseRecord] = []
+        self._results: list[ResultRecord] = []
+
+    def add(self, response: ResponseRecord, result: ResultRecord) -> None:
+        """Append one finished case."""
+        self._responses.append(response)
+        self._results.append(result)
+        try:
+            for name, record in ((_RESPONSES, response), (_RESULTS, result)):
+                with (self.folder / name).open("ab") as file:
+                    file.write(_to_lines([record]))
+        except OSError as error:
+            raise self._failure(error) from error
+
+    def finish(self, order: Iterable[str]) -> RunMeta:
+        """Sort the cases into `order`, then make the run visible in one step.
+
+        Earlier runs with the same tag are deleted only after that.
+        """
+        position = {case_id: index for index, case_id in enumerate(order)}
+        self._responses.sort(key=lambda record: position[record.case_id])
+        self._results.sort(key=lambda record: position[record.case_id])
+        replaced = self._store._tagged(self.meta.tag)
+        try:
+            _replace_file(self.folder / _RESPONSES, _to_lines(self._responses))
+            _replace_file(self.folder / _RESULTS, _to_lines(self._results))
+            _rename(self.folder, self._store.runs / self.meta.run_id)
+        except OSError as error:
+            raise self._failure(error) from error
+        for old in replaced:
+            self._store._delete(old)
+        return self.meta
+
+    def _failure(self, error: OSError) -> StoreError:
+        return StoreError(
+            f"cannot save run: {error.strerror}; what was saved so far is in {self.folder}"
+        )
+
+
+def _replace_file(path: Path, content: bytes) -> None:
+    """Never leaves a half-written file behind."""
+    unfinished = path.with_name(f"{path.name}.tmp")
+    unfinished.write_bytes(content)
+    unfinished.replace(path)
+
+
+def _rename(source: Path, target: Path) -> None:
+    # On Windows a virus scanner or indexer can hold new files open for a moment.
+    for delay in (0.1, 0.3, 1.0):
+        try:
+            source.rename(target)
+            return
+        except PermissionError:
+            time.sleep(delay)
+    source.rename(target)
 
 
 def _to_json(record: BaseModel, indent: int | None = None) -> bytes:

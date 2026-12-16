@@ -25,6 +25,22 @@ class CheckResult(BaseModel):
     metrics: dict[str, float] = Field(default_factory=dict)
 
 
+def crashed(name: str, reason: str) -> CheckResult:
+    """Return the result of a check that could not run because of a bug or bad input."""
+    return CheckResult(
+        name=name,
+        status=CheckStatus.SKIP,
+        score=None,
+        detail=f"check crashed: {reason}",
+        metrics={"crashed": 1.0},
+    )
+
+
+def is_crashed(result: CheckResult) -> bool:
+    """Whether the check crashed, which reports must count separately (D88)."""
+    return "crashed" in result.metrics
+
+
 def skipped(name: str, reason: str) -> CheckResult:
     """Return a SKIP result with the reason as its detail."""
     return CheckResult(name=name, status=CheckStatus.SKIP, score=None, detail=reason)
