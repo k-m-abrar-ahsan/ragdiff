@@ -8,7 +8,9 @@ original exception isn't attached to them. Error bodies are shown only after red
 import asyncio
 import json
 import re
+import ssl
 from collections.abc import Mapping
+from functools import cache
 from http import HTTPStatus
 from types import TracebackType
 from typing import Any, Self
@@ -43,7 +45,9 @@ class HttpAdapter:
                     f"target.headers.{name}: value has a line break or a character "
                     "not allowed in headers"
                 )
-        self._client = httpx.AsyncClient(headers=headers, timeout=target.timeout_s)
+        self._client = httpx.AsyncClient(
+            headers=headers, timeout=target.timeout_s, verify=_ssl_context()
+        )
 
     async def __aenter__(self) -> Self:
         return self
@@ -145,6 +149,12 @@ class HttpAdapter:
         except ValueError:
             phrase = ""
         return f"target returned HTTP {status}{phrase}{hint}"
+
+
+@cache
+def _ssl_context() -> ssl.SSLContext:
+    """Return httpx's default settings. Loading the certificates takes about 0.4 seconds."""
+    return httpx.create_ssl_context()
 
 
 def _fill(template: Any, values: Mapping[str, str]) -> Any:
