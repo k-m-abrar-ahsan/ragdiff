@@ -80,6 +80,11 @@ judge:
   temperature: 0.0
   metrics: [faithfulness, answer_correctness]
 
+# Secrets are replaced with *** in stored responses: variables used above as ${NAME}, and any
+# whose name contains KEY, TOKEN, SECRET or PASSWORD. A run warns when that happens.
+redaction:
+  ignore_env: []                # e.g. [DB_PASSWORD] if its value is an ordinary word
+
 # Comparing two runs. Not available yet.
 compare:
   alpha: 0.05

@@ -308,3 +308,71 @@ def test_secret_in_an_import_error_is_redacted(tmp_path: Path) -> None:
         adapter(tmp_path, f"raise ValueError('bad key {SECRET}')", environ=ENV)
     assert str(error.value).endswith("ValueError: bad key ***")
     assert SECRET not in "".join(traceback.format_exception(error.value))
+
+
+# Tracebacks, shown only with --verbose
+
+
+@pytest.mark.parametrize("prefix", ["", "async "])
+def test_traceback_starts_in_the_users_code_and_is_redacted(tmp_path: Path, prefix: str) -> None:
+    code = f"""
+        def connect(key):
+            raise ValueError("bad key " + key)
+        {prefix}def answer(q, l):
+            return connect("{SECRET}")
+    """
+    with pytest.raises(TargetError) as error:
+        ask(adapter(tmp_path, code, environ=ENV))
+    lines = (error.value.traceback or "").splitlines()
+    assert lines[0] == "Traceback (most recent call last):"
+    assert "user_rag_" in lines[1] and lines[1].endswith("in answer")
+    assert 'return connect("***")' in lines[2]
+    assert lines[-1] == "ValueError: bad key ***"
+    assert SECRET not in "\n".join(lines)
+
+
+def test_traceback_includes_the_redacted_cause(tmp_path: Path) -> None:
+    code = f"""
+        def answer(q, l):
+            try:
+                raise KeyError("{SECRET}")
+            except KeyError as error:
+                raise RuntimeError("\\x1b[31mlookup failed") from error
+    """
+    with pytest.raises(TargetError) as error:
+        ask(adapter(tmp_path, code, environ=ENV))
+    trace = error.value.traceback or ""
+    assert "KeyError: '***'" in trace
+    assert trace.endswith("RuntimeError: [31mlookup failed")
+    assert SECRET not in trace
+
+
+def test_import_error_has_a_redacted_traceback(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError) as error:
+        adapter(tmp_path, f"raise ValueError('bad key {SECRET}')", environ=ENV)
+    lines = (error.value.traceback or "").splitlines()
+    assert "user_rag_" in lines[1]
+    assert lines[-1] == "ValueError: bad key ***"
+    assert SECRET not in "\n".join(lines)
+
+
+def test_wrong_number_of_arguments_has_no_ragdiff_frames(tmp_path: Path) -> None:
+    with pytest.raises(TargetError) as error:
+        ask(adapter(tmp_path, "def answer(q): return {}"))
+    trace = error.value.traceback or ""
+    assert trace.startswith("TypeError: answer() takes 1 positional argument")
+
+
+def test_timeout_has_no_traceback(tmp_path: Path) -> None:
+    code = "import asyncio\nasync def answer(q, l): await asyncio.sleep(30)"
+    with pytest.raises(TargetError) as error:
+        ask(adapter(tmp_path, code, timeout_s=0.05))
+    assert error.value.traceback is None
+
+
+@pytest.mark.parametrize("prefix", ["", "async "])
+def test_function_that_cancels_itself_only_fails_its_case(tmp_path: Path, prefix: str) -> None:
+    code = f"import asyncio\n{prefix}def answer(q, l): raise asyncio.CancelledError"
+    assert (
+        error_for(adapter(tmp_path, code)) == "callable raised RuntimeError: the call was cancelled"
+    )

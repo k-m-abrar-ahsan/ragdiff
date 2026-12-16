@@ -87,3 +87,57 @@ def test_unset_variable_is_ignored() -> None:
 
 def test_repr_does_not_show_values() -> None:
     assert LONG not in repr(redactor({"A_KEY": LONG}))
+
+
+# Counting and ignoring
+
+
+def test_redactions_in_responses_are_counted_per_variable() -> None:
+    redact = redactor(
+        {"DB_PASSWORD": "postgres", "A_KEY": LONG, "OTHER_KEY": "never-seen"},
+        headers={"Authorization": "Bearer ${A_KEY}"},
+    )
+    redact.response({"answer": "postgres and postgres", "n": ["postgres"]})
+    redact.response({"answer": f"Bearer {LONG}"})
+    assert redact.warnings() == [
+        "DB_PASSWORD's value was redacted 3 times in the target's responses "
+        "(not a secret? add it to redaction.ignore_env)",
+        "A_KEY's value was redacted once in the target's responses",
+    ]
+
+
+def test_errors_and_other_data_are_not_counted() -> None:
+    redact = redactor({"A_KEY": LONG})
+    redact.error(LONG)
+    redact.data(LONG)
+    assert redact.warnings() == []
+
+
+def test_static_header_is_named_by_its_setting() -> None:
+    redact = redactor({}, headers={"X-Api-Key": LONG})
+    redact.response(LONG)
+    assert redact.warnings() == [
+        "target.headers.X-Api-Key's value was redacted once in the target's responses"
+    ]
+
+
+def test_ignored_variables_are_not_redacted() -> None:
+    redact = redactor(
+        {"DB_PASSWORD": "postgres", "TENANT": "tallybooks", "A_KEY": LONG},
+        headers={"X-Tenant": "${TENANT}"},
+        redaction={"ignore_env": ["db_password", "TENANT"]},
+    )
+    text = f"postgres tallybooks {LONG}"
+    assert redact.response(text) == redact.error(text) == "postgres tallybooks ***"
+
+
+@pytest.mark.parametrize(
+    ("setting", "fields"),
+    [
+        ("target.headers.Authorization", {"headers": {"Authorization": "Bearer ${MY_KEY}"}}),
+        ("judge.api_key", {"judge": {"api_key": "${MY_KEY}"}}),
+    ],
+)
+def test_real_secrets_cannot_be_ignored(setting: str, fields: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match=f"cannot ignore my_key, it is used in {setting}"):
+        redactor({}, redaction={"ignore_env": ["my_key"]}, **fields)

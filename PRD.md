@@ -172,6 +172,9 @@ judge:
   temperature: 0.0
   metrics: [faithfulness, answer_correctness]
 
+redaction:
+  ignore_env: []            # environment variables whose values are never redacted (D84)
+
 compare:
   alpha: 0.05
   bootstrap_resamples: 10000
@@ -183,7 +186,7 @@ compare:
 
 ## 7. CLI
 
-All commands via `typer`. Global flags: `--config PATH` (default `ragdiff.yaml`), `--verbose`.
+All commands via `typer`. Global flags: `--config PATH` (default `ragdiff.yaml`), `--verbose` (also prints redacted tracebacks of Python targets, D85).
 
 | Command | Milestone | Description |
 |---|---|---|
@@ -603,8 +606,11 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
   - values of `target.headers` whose name contains cookie, key, token, secret, password or auth (so also `Authorization`), in any case, and their parts of 8 or more characters, such as the token after "Bearer" (same length rules). Other static headers (`Accept`, `Content-Type`, `X-Version`) stay readable;
   - environment variables whose name contains KEY, TOKEN, SECRET or PASSWORD, in any case, if the value has 8 or more characters. They are read at each call, so a `.env` file loaded by a Python target is covered.
 
-  JSON, HTML and URL-escaped forms are recognised too. A secret that is changed in another way (decoded, shortened) is not. A Python function's original exception and traceback are not shown, because they may contain secrets.
+  JSON, HTML and URL-escaped forms are recognised too. A secret that is changed in another way (decoded, shortened) is not. A Python function's original exception is never attached to ragdiff's errors, because it may contain secrets (see D85).
 - **D79. Planned for `ragdiff run` (M1 plan step 19):** if timed-out sync calls (D76) are still running when everything is saved and the report is printed, ragdiff warns ("1 timed-out call was still running") and exits immediately instead of waiting for them.
+
+- **D84. Redaction is visible:** after a run, ragdiff warns for each variable whose value was redacted in the target's responses ("DB_PASSWORD's value was redacted 14 times…"), since that can change scores. `redaction.ignore_env` lists variables that are not redacted. Variables used in a secret header or in `judge.api_key` cannot be ignored.
+- **D85. `--verbose`** prints the redacted traceback of a Python target's exception to the console. It is never written to disk.
 
 ### 19.18 Run storage (§6.3)
 

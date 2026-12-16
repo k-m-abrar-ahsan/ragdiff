@@ -47,7 +47,15 @@ class TargetReply:
 
 
 class TargetError(Exception):
-    """The target failed on one case. The message is safe to store and print."""
+    """The target failed on one case. The message is safe to store and print.
+
+    `traceback` is set when a Python target raised. Show it only with --verbose, and never
+    store it.
+    """
+
+    def __init__(self, message: str, traceback: str | None = None) -> None:
+        super().__init__(message)
+        self.traceback = traceback
 
 
 class MissingFieldError(TargetError):

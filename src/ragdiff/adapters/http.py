@@ -81,7 +81,7 @@ class HttpAdapter:
         if not valid:
             raise TargetError("target response is not valid JSON")
 
-        data = self._redactor.data(data)
+        data = self._redactor.response(data)
         try:
             return TargetReply(map_response(data, self._target.response_map), data)
         except MissingFieldError as error:

@@ -1,4 +1,4 @@
-"""Call a RAG system as a Python function (PRD §6.4, D74-D78).
+"""Call a RAG system as a Python function (PRD §6.4, D74-D78, D85).
 
 The function's own exception is never attached to the errors raised here, because it may
 contain secrets. That is why they are raised outside `except` blocks.
@@ -13,9 +13,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ragdiff.adapters.base import TargetError, TargetReply, shorten
+from ragdiff.adapters.base import TargetError, TargetReply
 from ragdiff.adapters.mapping import map_response
 from ragdiff.config import ConfigError, PythonTarget, ResponseMap
+from ragdiff.errors import describe_error, format_traceback
 from ragdiff.redact import Redactor
 
 
@@ -40,7 +41,7 @@ class PythonAdapter:
         On a timeout an async call is cancelled. Python can't stop a thread, so a sync call
         is reported as timed out but finishes in the background.
         """
-        result, problem = None, ""
+        result, problem, trace = None, "", None
         try:
             async with asyncio.timeout(self._timeout_s) as limit:
                 result = await self._call(question, lang)
@@ -48,15 +49,16 @@ class PythonAdapter:
             if isinstance(error, TimeoutError) and limit.expired():
                 problem = f"no response within {self._timeout_s:g} seconds (target.timeout_s)"
             else:
-                problem = f"callable raised {_describe(error, self._redactor)}"
+                problem = f"callable raised {describe_error(error, self._redactor)}"
+                trace = format_traceback(error, self._redactor, hide=[__file__])
         if problem:
-            raise TargetError(problem)
+            raise TargetError(problem, trace)
 
         if not isinstance(result, dict):
             raise TargetError(f"callable should return a dict, got {type(result).__name__}")
         data = None
         try:
-            data = self._redactor.data(json.loads(json.dumps(result, default=str)))
+            data = self._redactor.response(json.loads(json.dumps(result, default=str)))
         except Exception:
             problem = "callable returned data that can't be saved as JSON"
         if problem:
@@ -64,12 +66,19 @@ class PythonAdapter:
         return TargetReply(map_response(data, ResponseMap()), data)
 
     async def _call(self, question: str, lang: str) -> Any:
-        if _is_async(self._function):
-            return await self._function(question, lang)
-        result, error = await asyncio.to_thread(_catch, self._function, question, lang)
-        if error is not None:
-            raise error
-        return await result if inspect.isawaitable(result) else result
+        try:
+            if _is_async(self._function):
+                return await self._function(question, lang)
+            result, error = await asyncio.to_thread(_catch, self._function, question, lang)
+            if error is not None:
+                raise error
+            return await result if inspect.isawaitable(result) else result
+        except asyncio.CancelledError as error:
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                raise
+            # The function raised it by itself, which must not stop the whole run.
+            raise RuntimeError("the call was cancelled") from error
 
 
 def _load(path: str, folder: Path, redactor: Redactor) -> Callable[..., Any]:
@@ -80,13 +89,14 @@ def _load(path: str, folder: Path, redactor: Redactor) -> Callable[..., Any]:
         sys.path.insert(0, root)
     importlib.invalidate_caches()
     found: Any = None
-    problem = ""
+    problem, trace = "", ""
     try:
         found = importlib.import_module(module_name)
     except (Exception, SystemExit) as error:
-        problem = _describe(error, redactor)
+        problem = describe_error(error, redactor)
+        trace = format_traceback(error, redactor, hide=[__file__])
     if problem:
-        raise ConfigError(f"target.callable: cannot import '{module_name}': {problem}")
+        raise ConfigError(f"target.callable: cannot import '{module_name}': {problem}", trace)
     for name in attribute.split("."):
         if not hasattr(found, name):
             raise ConfigError(f"target.callable: '{module_name}' has no '{attribute}'")
@@ -110,8 +120,3 @@ def _catch(
         return function(question, lang), None
     except (Exception, SystemExit) as error:
         return None, error
-
-
-def _describe(error: BaseException, redactor: Redactor) -> str:
-    text = shorten(redactor.error(str(error)))
-    return f"{type(error).__name__}: {text}" if text else type(error).__name__

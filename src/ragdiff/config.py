@@ -20,11 +20,22 @@ from pydantic import (
 from ragdiff.dataset.schema import LangCode
 from ragdiff.lang.bn import NormalizeStep
 
+# Names of things whose values are secret. Headers also have `Authorization` and `Cookie`.
+SECRET_NAME = re.compile(r"key|token|secret|password", re.IGNORECASE)
+SECRET_HEADER = re.compile(r"cookie|key|token|secret|password|auth", re.IGNORECASE)
+
 _VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 class ConfigError(Exception):
-    """The config can't be used. The message lists every problem found."""
+    """The config can't be used. The message lists every problem found.
+
+    `traceback` is set when the user's own code failed. Show it only with --verbose.
+    """
+
+    def __init__(self, message: str, traceback: str | None = None) -> None:
+        super().__init__(message)
+        self.traceback = traceback
 
 
 def _resolve(path: Path, info: ValidationInfo) -> Path:
@@ -156,6 +167,12 @@ class JudgeConfig(_Section):
     ]
 
 
+class RedactionConfig(_Section):
+    """Environment variables whose values look like secrets but aren't."""
+
+    ignore_env: list[str] = []
+
+
 class CompareConfig(_Section):
     """Comparison settings (used from M2)."""
 
@@ -175,6 +192,7 @@ class Config(_Section):
     checks: ChecksConfig = ChecksConfig()
     languages: dict[LangCode, LanguageConfig] = {}
     judge: JudgeConfig = JudgeConfig(enabled=False)
+    redaction: RedactionConfig = RedactionConfig()
     compare: CompareConfig = CompareConfig()
 
     @field_validator("languages")
@@ -186,6 +204,36 @@ class Config(_Section):
             if "normalize" in language.model_fields_set and code.lower().split("-")[0] != "bn":
                 raise ValueError(f"'normalize' only applies to bn, not '{code}'")
         return languages
+
+    @field_validator("redaction")
+    @classmethod
+    def _real_secrets_are_not_ignored(
+        cls, redaction: RedactionConfig, info: ValidationInfo
+    ) -> RedactionConfig:
+        used = secret_settings(info.data.get("target"), info.data.get("judge"))
+        for name in redaction.ignore_env:
+            for variable, setting in used.items():
+                if variable.lower() == name.lower():
+                    raise ValueError(f"cannot ignore {name}, it is used in {setting}")
+        return redaction
+
+
+def secret_settings(
+    target: HttpTarget | PythonTarget | None, judge: JudgeConfig | None
+) -> dict[str, str]:
+    """Return the variables used where a secret belongs, and the setting that uses each."""
+    templates = {}
+    if isinstance(target, HttpTarget):
+        for name, template in target.headers.items():
+            if SECRET_HEADER.search(name):
+                templates[f"target.headers.{name}"] = template
+    if judge and judge.api_key:
+        templates["judge.api_key"] = judge.api_key
+    return {
+        variable: setting
+        for setting, template in templates.items()
+        for variable in referenced_variables(template)
+    }
 
 
 def load_config(path: Path) -> Config:
