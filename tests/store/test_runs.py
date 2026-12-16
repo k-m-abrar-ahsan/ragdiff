@@ -65,7 +65,7 @@ def save(
     writer = store.start(run, overwrite=overwrite)
     for response, result in zip(responses, results, strict=True):
         writer.add(response, result)
-    return writer.finish(record.case_id for record in responses)
+    return writer.finish(record.case_id for record in responses).meta
 
 
 def folders(store: RunStore) -> list[str]:
@@ -107,6 +107,7 @@ def test_layout_on_disk(store: RunStore) -> None:
         "filters",
         "judge_model",
         "prompt_versions",
+        "duration_s",
     }
     lines = (folder / "responses.jsonl").read_bytes().split(b"\n")
     assert len(lines) == 3 and lines[-1] == b""
@@ -216,8 +217,9 @@ def test_finished_files_are_in_dataset_order(store: RunStore) -> None:
     writer = store.start(info())
     for response, result in reversed(list(zip(RESPONSES, RESULTS, strict=True))):
         writer.add(response, result)
-    writer.finish(["c1", "c2"])
+    finished = writer.finish(["c1", "c2"], 1.5)
     run = store.load("base")
+    assert run == finished and run.meta.duration_s == 1.5
     assert (run.responses, run.results) == (RESPONSES, RESULTS)
     assert folders(store) == [run.meta.run_id]
 

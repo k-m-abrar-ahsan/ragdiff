@@ -51,6 +51,7 @@ class RunInfo(_Record):
     filters: list[str] = []
     judge_model: str | None = None
     prompt_versions: dict[str, str] = {}
+    duration_s: float | None = None
 
 
 class RunMeta(RunInfo):
@@ -82,6 +83,14 @@ class Run:
     meta: RunMeta
     responses: list[ResponseRecord]
     results: list[ResultRecord]
+
+    def results_by_check(self) -> dict[str, list[tuple[str, CheckResult]]]:
+        """Return (case id, result) pairs for each check, in the order the checks ran."""
+        found: dict[str, list[tuple[str, CheckResult]]] = {}
+        for record in self.results:
+            for check in record.checks:
+                found.setdefault(check.name, []).append((record.case_id, check))
+        return found
 
 
 class RunStore:
@@ -184,7 +193,7 @@ class RunWriter:
         except OSError as error:
             raise self._failure(error) from error
 
-    def finish(self, order: Iterable[str]) -> RunMeta:
+    def finish(self, order: Iterable[str], duration_s: float | None = None) -> Run:
         """Sort the cases into `order`, then make the run visible in one step.
 
         Earlier runs with the same tag are deleted only after that.
@@ -192,16 +201,18 @@ class RunWriter:
         position = {case_id: index for index, case_id in enumerate(order)}
         self._responses.sort(key=lambda record: position[record.case_id])
         self._results.sort(key=lambda record: position[record.case_id])
+        self.meta = self.meta.model_copy(update={"duration_s": duration_s})
         replaced = self._store._tagged(self.meta.tag)
         try:
             _replace_file(self.folder / _RESPONSES, _to_lines(self._responses))
             _replace_file(self.folder / _RESULTS, _to_lines(self._results))
+            _replace_file(self.folder / _META, _to_json(self.meta, indent=2) + b"\n")
             _rename(self.folder, self._store.runs / self.meta.run_id)
         except OSError as error:
             raise self._failure(error) from error
         for old in replaced:
             self._store._delete(old)
-        return self.meta
+        return Run(self.meta, self._responses, self._results)
 
     def _failure(self, error: OSError) -> StoreError:
         return StoreError(

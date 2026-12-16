@@ -4,6 +4,10 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# Metrics that mark a result for separate counting, rather than measure something.
+AMBIGUOUS, EMPTY, CRASHED = "ambiguous", "empty", "crashed"
+FLAGS = frozenset({AMBIGUOUS, EMPTY, CRASHED})
+
 
 class CheckStatus(StrEnum):
     """Outcome of a check. SKIP means there was nothing to check."""
@@ -32,13 +36,13 @@ def crashed(name: str, reason: str) -> CheckResult:
         status=CheckStatus.SKIP,
         score=None,
         detail=f"check crashed: {reason}",
-        metrics={"crashed": 1.0},
+        metrics={CRASHED: 1.0},
     )
 
 
 def is_crashed(result: CheckResult) -> bool:
     """Whether the check crashed, which reports must count separately (D88)."""
-    return "crashed" in result.metrics
+    return CRASHED in result.metrics
 
 
 def skipped(name: str, reason: str) -> CheckResult:

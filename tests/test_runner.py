@@ -102,7 +102,7 @@ def test_run_checks_and_stores_every_case(project: Project) -> None:
         {"hit@5": SKIP, "citation": FAIL, "refusal": PASS},
     ]
     run = project.store.load("base")
-    assert run.meta == report.meta
+    assert run == report.run
     assert run.responses == [outcome.response for outcome in report.outcomes]
     assert run.results == [outcome.result for outcome in report.outcomes]
     assert run.responses[0].response["answer"] == "3 taka"
@@ -111,10 +111,11 @@ def test_run_checks_and_stores_every_case(project: Project) -> None:
 
 def test_meta_describes_the_run(project: Project) -> None:
     runner = project.runner(only_tags=["money"])
-    meta = asyncio.run(runner.run()).meta
+    meta = asyncio.run(runner.run()).run.meta
     assert meta.dataset_path == "golden.jsonl"
     assert meta.dataset_hash == runner.dataset.hash
     assert meta.filters == ["money"]
+    assert meta.duration_s is not None and 0 <= meta.duration_s < 30
     assert meta.config["target"]["callable"] == "runner_rag:answer"
     assert len(meta.config_hash) == 64
     assert project.folder.name not in meta.model_dump_json()
@@ -124,9 +125,9 @@ def test_contents_of_language_files_are_part_of_the_config_hash(project: Project
     project.config(f"{PYTHON_TARGET}\nlanguages: {{bn: {{boilerplate: {{extra: b.txt}}}}}}")
     words = project.folder / "b.txt"
     words.write_text("one")
-    first = project.run("first").meta
+    first = project.run("first").run.meta
     words.write_text("two")
-    second = project.run("second").meta
+    second = project.run("second").run.meta
     assert first.config == second.config
     assert first.config_hash != second.config_hash
     assert first.config_files.keys() == second.config_files.keys() == {"b.txt"}
@@ -139,9 +140,9 @@ def test_git_commit_is_recorded(project: Project) -> None:
         return subprocess.run([*command, *args], capture_output=True, text=True, check=True).stdout
 
     git("init")
-    assert project.run("no-commits").meta.git_sha is None
+    assert project.run("no-commits").run.meta.git_sha is None
     git("commit", "--allow-empty", "--no-gpg-sign", "-m", "x")
-    assert project.run().meta.git_sha == git("rev-parse", "HEAD").strip()
+    assert project.run().run.meta.git_sha == git("rev-parse", "HEAD").strip()
 
 
 def test_git_not_installed(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -149,7 +150,7 @@ def test_git_not_installed(project: Project, monkeypatch: pytest.MonkeyPatch) ->
         raise FileNotFoundError("git")
 
     monkeypatch.setattr(subprocess, "run", missing)
-    assert project.run().meta.git_sha is None
+    assert project.run().run.meta.git_sha is None
 
 
 def test_only_tags(project: Project) -> None:
@@ -194,7 +195,7 @@ def test_used_tag(project: Project) -> None:
     with pytest.raises(StoreError, match="already used"):
         project.runner()
     first = project.store.load("base").meta
-    second = project.run(overwrite=True).meta
+    second = project.run(overwrite=True).run.meta
     assert first.run_id != second.run_id
     assert project.store.list_runs() == [second]
 

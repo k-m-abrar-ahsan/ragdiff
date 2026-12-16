@@ -25,7 +25,7 @@ from ragdiff.errors import describe_error, format_traceback
 from ragdiff.languages import Languages
 from ragdiff.redact import Redactor
 from ragdiff.snapshot import config_snapshot, file_hashes, snapshot_hash
-from ragdiff.store.runs import ResponseRecord, ResultRecord, RunInfo, RunMeta, RunStore
+from ragdiff.store.runs import ResponseRecord, ResultRecord, Run, RunInfo, RunStore
 
 STORE_FOLDER = ".ragdiff"
 
@@ -44,7 +44,7 @@ class CaseOutcome:
 class RunReport:
     """A finished run, with the cases in dataset order."""
 
-    meta: RunMeta
+    run: Run
     outcomes: list[CaseOutcome]
     warnings: list[str]
 
@@ -124,6 +124,7 @@ class Runner:
                 on_case(outcome)
             return outcome
 
+        started = time.perf_counter()
         tasks = [asyncio.create_task(run_one(case)) for case in self.cases]
         try:
             outcomes = await asyncio.gather(*tasks)
@@ -132,9 +133,10 @@ class Runner:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await self._adapter.aclose()
-        meta = writer.finish(case.id for case in self.cases)
+        duration_s = round(time.perf_counter() - started, 3)
+        run = writer.finish((case.id for case in self.cases), duration_s)
         warnings = [*typed_secret_warnings(self._config), *self._redactor.warnings()]
-        return RunReport(meta, outcomes, warnings)
+        return RunReport(run, outcomes, warnings)
 
     async def _run_case(self, case: GoldenCase) -> CaseOutcome:
         reply: TargetReply | None = None

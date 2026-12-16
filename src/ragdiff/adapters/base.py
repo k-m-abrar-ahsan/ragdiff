@@ -1,5 +1,6 @@
 """What a target must return, and how it is asked (PRD §6.2)."""
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -70,7 +71,12 @@ def shorten(text: str, limit: int = 200) -> str:
     """Make text from the target fit on one line, without control characters."""
     text = " ".join(text.split())
     text = "".join(char for char in text if char.isprintable() or char in "\u200c\u200d")
-    return text if len(text) <= limit else f"{text[:limit]}…"
+    if len(text) <= limit:
+        return text
+    # Don't cut between a letter and its vowel sign, which would change the letter.
+    while limit > 0 and unicodedata.category(text[limit]).startswith("M"):
+        limit -= 1
+    return f"{text[:limit]}…"
 
 
 class Adapter(Protocol):

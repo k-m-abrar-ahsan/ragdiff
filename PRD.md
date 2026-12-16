@@ -109,7 +109,7 @@ Validation: pydantic v2 model. Unknown fields → warning, not error.
   runs/<run_id>/
     meta.json          # tag, created_at, git_sha (if any), dataset_path, dataset_hash,
                        # config_hash, config, config_files,
-                       # ragdiff_version, filters,
+                       # ragdiff_version, filters, duration_s,
                        # judge model + prompt versions
     responses.jsonl    # raw target response per case (+ latency_ms, error)
     results.jsonl      # one line per case: check results + judge scores per repeat
@@ -633,6 +633,14 @@ Owner-approved answers to questions raised while planning M1 (2026-12-15). **Whe
 - **D87. Mistakes first:** the tag, dataset, language files, environment variables and Python import are all checked before the first question is sent.
 - **D88. A check that crashes** is `skip` with detail "check crashed: …"; the other checks and cases continue. Reports must count these separately, never silently.
 
-### 19.20 Still open
+### 19.20 Console report for one run (§12)
 
+- **D90. Contents:** a header (tag, case count, duration, short dataset hash), a "PARTIAL RUN (--only-tags …)" banner when filtered, a table per check (passed, failed, skipped, average score, plus averages of recall@k and mrr@k), counts of target errors, ambiguous partials, empty answers and crashed checks (shown even when 0), latency, failing cases, errors and warnings. It uses stored data only, so `show` prints the same report, except for redaction warnings, which are not stored. `duration_s` is added to `meta.json` for this.
+- **D91. Latency:** p50 and p95 of the stored `latency_ms`, over the cases the target answered. Failed requests are left out, since a refused connection or a timeout says nothing about speed.
+- **D92. Long lists:** at most 20 failures (sorted by check) and 20 errors are listed; `--all` lists everything. Details are cut to about 200 characters either way; `results.jsonl` has the full text.
+- **D93. Consoles without Bangla:** ragdiff never crashes on text the console can't encode. It prints a one-line hint (use Windows Terminal or `--format json`) and replaces the characters with "?".
+
+### 19.21 Still open
+
+- `--format json` for `run` and `show`: the hint in D93 recommends it, but §7 only has `--format` on `compare` (M2).
 - Real Bangla test strings (Road Transport Act PDF, model outputs): the owner will add them to `tests/fixtures/bn_real.txt` and say when they are there. Normalizer work (M1 plan step 6) goes ahead without them; the tests are extended afterwards (§9.1).
